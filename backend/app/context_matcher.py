@@ -135,6 +135,10 @@ _ATTRIBUTED_SPEECH = re.compile(
     r"menurut(?!\s+(?:saya|aku|kami|gue|gua|gw|awak)\b)|berkata|bilang|dibilang|menerangkan|"
     r"(?:dengar|mendengar|baca|membaca)\s+bahwa)\b", re.I,
 )
+_INSTITUTIONAL_HEADLINE = re.compile(
+    r",\s*(?:menteri|menko|mendagri|menhan|mensos|presiden|wapres|kapolri|kpk|dpr|polri)\b"
+    r"[^.!?]{0,60}(?::|\b(?:tinjau|minta|sebut|ungkap|jelaskan|dorong|hadiri)\b)", re.I,
+)
 _NAMED_QUOTE = re.compile(r"(?i:\bkata\s+)[A-Z][a-z]+\s+[A-Z][a-z]+\b")
 _AUTHOR_VOICE_RE = re.compile(
     r"\b(?:saya|aku|kami|gue|gua|gw|awak(?!\s+(?:kapal|pesawat|bus|kereta|kabin|media)\b))\b", re.I,
@@ -276,7 +280,8 @@ def target_stance_evidence(text: str, targets: dict[str, list[str]]) -> dict[str
     for sentence in re.split(r"(?<=[.!?;])|\n+", body):
         writer_established = False
         clean_sentence = LEADING_MENTION_RE.sub("", sentence.lstrip())
-        if _REPORTED_HEADLINE.match(clean_sentence) or clean_sentence.rstrip().endswith("?"):
+        if (_REPORTED_HEADLINE.match(clean_sentence) or clean_sentence.rstrip().endswith("?")
+                or (_INSTITUTIONAL_HEADLINE.search(clean_sentence) and not _AUTHOR_VOICE_RE.search(clean_sentence))):
             continue
         for clause in _CLAUSE_BREAK.split(clean_sentence):
             if _ATTRIBUTED_SPEECH.search(clause) or _NAMED_QUOTE.search(clause):

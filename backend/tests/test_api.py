@@ -720,6 +720,8 @@ def test_issue_profile_uses_names_without_losing_numeric_id_reference(client):
     ("Menurut warga, Tokoh Biru layak didukung, tapi aku kritik Tokoh Merah.", {"merah": {"menyerang"}}),
     ("Awak kapal mendukung Tokoh Merah saat audiensi.", {}),
     ("Setuju gak sama sikap Tokoh Biru ini?", {}),
+    ("Dukung Rencana Tokoh Biru Gratiskan Kuliah Negeri, Menteri HAM: Amanat Konstitusi", {}),
+    ("Kawal Program Prioritas Tokoh Biru, Mendagri dan Menteri PKP Tinjau BSPS", {}),
     ("Borgol Tokoh Merah kata Tokoh Biru.", {}),
     ("Apresiasi tersebut disampaikan Tokoh Biru saat rapat.", {}),
     ("Awak mendukung Tokoh Biru jika menurunkan pajak.", {}),
