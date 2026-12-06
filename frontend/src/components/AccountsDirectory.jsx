@@ -555,9 +555,10 @@ export default function AccountsDirectory({
       const r = await fetch('/api/camps/recompute', { method: 'POST' });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
+      if (d.error) throw new Error(d.error);
       setActionMsg({
         ok: true,
-        msg: `${d.assigned ?? 0} indikasi kategori tersimpan. Indikasi politik memerlukan minimal tiga unggahan atau balasan berbeda yang mendukung pihak yang sama.`,
+        msg: `${d.assigned ?? 0} hasil klasifikasi tersimpan. Afiliasi politik memerlukan minimal tiga unggahan atau balasan berbeda yang mendukung pihak yang sama, dengan bukti dari setidaknya dua isu terpantau.`,
       });
       setReloadTick((t) => t + 1);
       if (onDataMutated) onDataMutated();
@@ -1043,7 +1044,7 @@ export default function AccountsDirectory({
                       <>
                         <div className="dossier-row">
                           <span className="lean-condong">
-                            {campsById[dossierData?.lean_estimate.condong]?.label || dossierData?.lean_estimate.condong}
+                            {targetName(campsById[dossierData.lean_estimate.condong]?.label) || dossierData.lean_estimate.condong}
                           </span>
                           <span className={`trend-pill ${dossierData?.lean_estimate.arah === 'menyerang' ? 'up' : 'down'}`}>
                             {dossierData?.lean_estimate.arah === 'menyerang' ? '⚔ Menyerang' : '🛡 Membela'}
@@ -1057,7 +1058,7 @@ export default function AccountsDirectory({
                           <ul className="lean-details">
                             {dossierData?.lean_estimate.details.slice(0, 3).map((d, i) => (
                               <li key={i}>
-                                <span>{campsById[d.camp]?.label || d.camp}</span>
+                                <span>{targetName(campsById[d.camp]?.label) || d.camp}</span>
                                 <span className="lean-hits num">
                                   bela {Math.round(d.support_hits || 0)} · serang {Math.round(d.attack_hits || 0)}
                                 </span>
@@ -1231,7 +1232,7 @@ export default function AccountsDirectory({
                       </div>
                       <div className="metric-tile">
                         <b>{dossierData?.stance_score != null ? Number(dossierData.stance_score).toFixed(2) : '—'}</b>
-                        <span>Skor Stance ({dossierData?.stance_basis || "insufficient"})</span>
+                        <span>{dossierData?.stance_scope === 'global' ? 'Skor sikap akun' : 'Skor sikap pada isu'}</span>
                       </div>
                       <div className="metric-tile">
                         <b>{postsData?.summary?.matched_posts ?? 0}</b>

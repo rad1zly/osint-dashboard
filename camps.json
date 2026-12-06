@@ -6,11 +6,7 @@
       "label": "Indikasi pengikut Prabowo Subianto",
       "type": "patron",
       "anchors": [],
-      "seed_accounts": [
-        "prabowo008|twitter",
-        "prawiroindonesiagmp_08|twitter",
-        "banggaindonesia08|twitter"
-      ],
+      "seed_accounts": [],
       "content_keywords": [
         "Prabowo",
         "Prabowo Subianto",
@@ -26,9 +22,7 @@
       "type": "patron",
       "anchors": [],
       "seed_accounts": [
-        "_fansnyawapres2|tiktok",
-        "sukardiyahya162|twitter",
-        "Ki_Nusantara99|twitter"
+        "_fansnyawapres2|tiktok"
       ],
       "content_keywords": [
         "Gibran",
@@ -154,12 +148,7 @@
       "label": "Indikasi terafiliasi dengan partai Gerindra",
       "type": "party",
       "anchors": [],
-      "seed_accounts": [
-        "cyasidiq18|twitter",
-        "marioxr_12|twitter",
-        "oborrakyatreborn|twitter",
-        "paksyarif11|twitter"
-      ],
+      "seed_accounts": [],
       "content_keywords": [
         "Gerindra",
         "Partai Gerindra",

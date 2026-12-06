@@ -493,8 +493,9 @@ def test_account_evidence_proposes_a_camp_and_preserves_correction(client, monke
     monkeypatch.setattr(collector, "run_mi_retry", fetch_evidence)
     with get_session() as session:
         issue = Issue(name="Uji bukti otomatis", query="fixture")
+        other_issue = Issue(name="Kebijakan publik lain untuk bukti otomatis", query="fixture")
         session.add_all([
-            issue, Account(id=account_id, handle=handle, platform="twitter"),
+            issue, other_issue, Account(id=account_id, handle=handle, platform="twitter"),
             Camp(id="autoevidence-alfa", label="Tokoh Zam Alfa", content_keywords=["Tokoh Zam Alfa"]),
             Camp(id="autoevidence-beta", label="Tokoh Zam Beta", content_keywords=["Tokoh Zam Beta"]),
         ])
@@ -507,6 +508,11 @@ def test_account_evidence_proposes_a_camp_and_preserves_correction(client, monke
         assert refresh_account_evidence(session, account_ids=[account_id])["inserted"] == 0
         assert session.query(Post).filter_by(account_id=account_id, issue_id=None).count() == 3
         assert session.query(Post).filter_by(issue_id=issue.id).count() == 1
+        assert not compute_camp_scores(session).get("error")
+        assert session.query(AccountCamp).filter_by(account_id=account_id).one_or_none() is None
+        for index, issue_id in enumerate((issue.id, other_issue.id, other_issue.id)):
+            session.get(Post, f"autoevidence-{index}").issue_id = issue_id
+        session.commit()
         assert not compute_camp_scores(session).get("error")
         assert session.query(AccountCamp).filter_by(account_id=account_id).one().camp_id == "autoevidence-alfa"
         response = client.post(f"/api/accounts/{handle}%7Ctwitter/camp", json={
@@ -747,7 +753,7 @@ def test_authored_stance_keeps_each_direction_with_its_target(body, expected):
 
 
 def test_reporting_and_duplicate_posts_do_not_create_political_affiliation(client):
-    from app.camp_scoring import compute_camp_scores
+    from app.camp_scoring import compute_camp_scores, discard_unverified_computed_assignments
     from app.context_matcher import analyze_post_camps
     from app.lean import estimate_lean
 
@@ -756,7 +762,8 @@ def test_reporting_and_duplicate_posts_do_not_create_political_affiliation(clien
         camp = Camp(id="distinct-evidence-test", label="Indikasi pengikut Tokoh Nuralfa",
                     camp_type="patron", content_keywords=["Tokoh Nuralfa"])
         issue = Issue(name="Sikap eksplisit dari konten", query="fixture")
-        session.add_all([camp, issue, Account(id=aid, handle="distinct-evidence-fixture", platform="twitter")])
+        other_issue = Issue(name="Sikap pada kebijakan air bersih", query="fixture")
+        session.add_all([camp, issue, other_issue, Account(id=aid, handle="distinct-evidence-fixture", platform="twitter")])
         session.flush()
         for idx, text in enumerate([
             "Saya mendukung Tokoh Nuralfa karena rencana perbaikan transportasi.",
@@ -765,6 +772,9 @@ def test_reporting_and_duplicate_posts_do_not_create_political_affiliation(clien
             "LIVE: Tokoh Nuralfa Hadiri Wisuda Sarjana dan Apresiasi Orang Tua",
             'Tokoh Nuralfa hadir. "Saya mendukung Tokoh Nuralfa", ujar peserta.',
             "Awak dukung Tokoh Nuralfa soal angkutan, tapi kritik Tokoh Nuralfa soal tarif.",
+            "Warga: Tokoh Nuralfa pemimpin terbaik.",
+            "Ketua relawan mengaku Tokoh Nuralfa paling layak jadi presiden.",
+            "Pengamat mengatakan Tokoh Nuralfa panutan.",
         ]):
             session.add(Post(id=f"distinct-evidence-{idx}", account_id=aid, issue_id=issue.id, content_text=text,
                              post_type="post", sentiment="positive"))
@@ -790,16 +800,31 @@ def test_reporting_and_duplicate_posts_do_not_create_political_affiliation(clien
         later = client.get("/api/issue_participants", params={"issue": issue.name, "include_signals": 1, "signal_offset": 1})
         assert later.json()["rankings"]["opinion"] == []
 
-        session.add(Post(id="distinct-evidence-final", account_id=aid,
-                         content_text="Saya mendukung Tokoh Nuralfa memperluas akses air bersih pedesaan.",
-                         post_type="reply", url="https://example.com/post"))
+        reply = Post(id="distinct-evidence-final", account_id=aid, issue_id=issue.id,
+                     content_text="Saya mendukung Tokoh Nuralfa memperluas akses air bersih pedesaan.",
+                     post_type="reply", url="https://example.com/post")
+        session.add(reply)
+        session.commit()
+        # Three distinct opinions are enough to show a position on this issue.
+        # The news coverage in another issue provides no cross-issue support.
+        session.add(Post(id="distinct-evidence-news-other", issue_id=other_issue.id, account_id=aid, post_type="post",
+                         content_text="Warga: Tokoh Nuralfa pemimpin terbaik untuk kawasan pedesaan."))
+        session.commit()
+        assert not compute_camp_scores(session).get("error")
+        assert session.query(AccountCamp).filter_by(account_id=aid, camp_id=camp.id).one_or_none() is None
+        assert estimate_lean(session, aid) is None
+        assert estimate_lean(session, aid, issue.id)["arah"] == "membela"
+        reply.issue_id = other_issue.id
         session.commit()
         assert not compute_camp_scores(session).get("error")
         assigned = session.query(AccountCamp).filter_by(account_id=aid, camp_id=camp.id).one()
         assert assigned.evidence[0]["supporting_posts"] == 3
+        assert assigned.evidence[0]["supporting_issues"] == 2
         assert assigned.evidence[0]["mixed_posts"] == 1
         assert any(q["url"] == "https://example.com/post" for q in assigned.evidence[0]["quotes"])
         assert estimate_lean(session, aid)["arah"] == "membela"
+        discard_unverified_computed_assignments(session)
+        assert session.query(AccountCamp).filter_by(account_id=aid, camp_id=camp.id).one() == assigned
 
         # The account must retain its assignment alongside the issue-wide camp catalog.
         for include_signals in (0, 1):
@@ -823,7 +848,7 @@ def test_reporting_and_duplicate_posts_do_not_create_political_affiliation(clien
 
 def test_actor_map_keeps_network_amplification_separate_from_affiliation(client):
     from app.actor_map import invalidate_actor_map
-    from app.camp_scoring import compute_camp_scores, discard_legacy_network_assignments
+    from app.camp_scoring import compute_camp_scores, discard_unverified_computed_assignments
     from app.models import Interaction
 
     now = datetime.now(timezone.utc)
@@ -879,7 +904,7 @@ def test_actor_map_keeps_network_amplification_separate_from_affiliation(client)
         session.add(AccountCamp(account_id=pro_amp.id, camp_id="prabowo", basis="computed",
                                 evidence=[{"type": "rt", "source": pro_amp.id, "target": pro_seed.id}]))
         session.commit()
-        discard_legacy_network_assignments(session)
+        discard_unverified_computed_assignments(session)
         assert session.query(AccountCamp).filter_by(account_id=pro_amp.id).one_or_none() is None
         assert session.query(AccountCamp).filter_by(account_id=pro_seed.id).one().basis == "seed"
 
@@ -945,6 +970,7 @@ def test_actor_issue_history_covers_all_issues_without_attributing_quotes(client
 
 def test_issue_stance_seed_does_not_override_cross_issue_content(client):
     from app.actor_map import invalidate_actor_map
+    from app.graph_service import invalidate_cache
     from app.models import StanceOverride
 
     aid = "scoped-stance-seed-test|twitter"
@@ -957,12 +983,14 @@ def test_issue_stance_seed_does_not_override_cross_issue_content(client):
         session.add_all([report, policy, Account(id=aid, handle="scoped-stance-seed-test", platform="twitter")])
         session.flush()
         session.add(StanceOverride(account_id=aid, issue_id=report.id, stance_score=0.8, basis="seed"))
+        now = datetime.now(timezone.utc)
         session.add_all([
-            Post(id="seed-scope-report", account_id=aid, issue_id=report.id, post_type="tweet",
-                 content_text="Istana menyebut Prabowo menghadiri rapat."),
-            Post(id="seed-scope-first-criticism", account_id=aid, issue_id=policy.id, post_type="tweet",
+            *(Post(id=f"seed-scope-report-{i}", account_id=aid, issue_id=report.id, post_type="tweet", created_at=now,
+                   content_text=f"Istana menyebut Prabowo menghadiri rapat ke-{i}.", sentiment="positive")
+              for i in range(3)),
+            Post(id="seed-scope-first-criticism", account_id=aid, issue_id=policy.id, post_type="tweet", created_at=now,
                  content_text="Saya kritik Prabowo soal kebijakan pajak."),
-            Post(id="seed-scope-second-criticism", account_id=aid, issue_id=policy.id, post_type="tweet",
+            Post(id="seed-scope-second-criticism", account_id=aid, issue_id=policy.id, post_type="tweet", created_at=now,
                  content_text="Kami mengecam Prabowo soal transparansi anggaran."),
         ])
         session.commit()
@@ -970,11 +998,29 @@ def test_issue_stance_seed_does_not_override_cross_issue_content(client):
 
     invalidate_actor_map()
     actor = client.get("/api/actor_map", params={"q": "scoped-stance-seed-test"}).json()["actors"][0]
-    assert (actor["stance_pole"], actor["stance_basis"], actor["camp"]) == ("oposisi", "content", None)
+    assert (actor["stance_pole"], actor["stance_basis"], actor["camp"]) == ("belum_terarah", None, None)
     assert actor["attacks"][0]["hits"] == 2 and actor["supports"] == []
     path = "/api/accounts/scoped-stance-seed-test%7Ctwitter/dossier"
     assert client.get(path).json()["stance_score"] is None
     assert client.get(path, params={"issue": policy_name}).json()["stance_score"] is None
     scoped = client.get(path, params={"issue": report_name}).json()
     assert (scoped["stance_score"], scoped["stance_basis"], scoped["stance_scope"]) == (0.8, "seed", "issue")
+    directory = client.get("/api/accounts", params={"q": "scoped-stance-seed-test"}).json()["accounts"][0]
+    assert directory["stance_score"] is None and directory["camp"] is None
+
+    invalidate_cache()
+    global_node = next(n for n in client.get("/api/graph").json()["nodes"] if n["id"] == aid)
+    assert global_node["sentiment_avg"] == 1.0
+    assert global_node["stance_score"] is None and global_node["camp"] is None
+    scoped_node = next(n for n in client.get("/api/graph", params={"issue": report_name}).json()["nodes"] if n["id"] == aid)
+    assert scoped_node["stance_score"] == 0.8 and scoped_node["stance_scope"] == "issue"
+
+    with get_session() as session:
+        report_issue = session.query(Issue).filter_by(name=report_name).one()
+        session.add(Post(id="seed-scope-other-issue-criticism", account_id=aid, issue_id=report_issue.id, post_type="tweet",
+                         content_text="Saya kritik Prabowo soal pengawasan penyadapan."))
+        session.commit()
+    invalidate_actor_map()
+    cross_issue = client.get("/api/actor_map", params={"q": "scoped-stance-seed-test"}).json()["actors"][0]
+    assert (cross_issue["stance_pole"], cross_issue["stance_basis"], cross_issue["camp"]) == ("oposisi", "content", None)
 

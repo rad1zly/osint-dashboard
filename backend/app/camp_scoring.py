@@ -11,11 +11,17 @@ from .rag_classifier import run_rag_classification
 classification_lock = Lock()
 
 
-def discard_legacy_network_assignments(session) -> None:
-    """Drop derived labels from the old repost classifier during startup."""
-    for assignment in session.query(AccountCamp).filter_by(basis="computed").yield_per(500):
-        evidence = assignment.evidence
-        if evidence and all(isinstance(item, dict) and item.get("type") == "rt" for item in evidence):
+def discard_unverified_computed_assignments(session) -> None:
+    """Remove old political results until they can be recomputed under current rules."""
+    assignments = session.query(AccountCamp).join(Camp).filter(
+        AccountCamp.basis == "computed", Camp.camp_type != "media",
+    )
+    for assignment in assignments.yield_per(500):
+        if not any(
+            isinstance(item, dict) and item.get("method") == "local_tfidf_rag"
+            and item.get("supporting_issues", 0) >= 2
+            for item in assignment.evidence or ()
+        ):
             session.delete(assignment)
     session.commit()
 

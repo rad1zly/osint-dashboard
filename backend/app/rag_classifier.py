@@ -256,7 +256,8 @@ def run_rag_classification(
     Aturan ketat (anti false positive):
     - Abaikan bot/AI assistant (grok, meta.ai, dsb.).
     - Akun bergaya portal berita diarahkan ke kategori media (bukan pengikut tokoh).
-    - Wajib minimal `min_support_posts` unggahan pendukung yang berbeda dengan rasio dukungan >=65%.
+    - Wajib minimal `min_support_posts` unggahan pendukung yang berbeda, bukti di dua isu
+      terpantau, dan rasio dukungan >=65%.
     - Simpan kutipan bukti terdekat (retrieved evidence) + tier ('high'/'medium') di AccountCamp.
     """
     min_support_posts = max(min_support_posts, MIN_DISTINCT_AFFILIATION_POSTS)
@@ -308,7 +309,7 @@ def run_rag_classification(
         seen_support: dict[str, set[str]] = defaultdict(set)
 
         seen = set()
-        for text, ptype, created_at, kind, url in plist:
+        for text, ptype, created_at, kind, url, issue_id in plist:
             if kind not in ("original", "reply") or not has_author_voice(text):
                 continue
             fingerprint = evidence_fingerprint(text)
@@ -339,6 +340,7 @@ def run_rag_classification(
                         "text": quote[:240] + ("…" if len(quote) > 240 else ""),
                         "url": url,
                         "date": created_at.isoformat() if created_at else None,
+                        "issue_id": issue_id,
                         "sim": sim,
                     })
                     if created_at:
@@ -355,18 +357,19 @@ def run_rag_classification(
         candidates = []
         for cid, posts in sup_posts.items():
             support = len(posts)
-            if support < min_support_posts:
+            issue_count = len({post["issue_id"] for post in posts if post["issue_id"] is not None})
+            if support < min_support_posts or issue_count < 2:
                 continue
             attack = att_posts.get(cid, 0)
             mixed = mixed_posts.get(cid, 0)
             # Mixed posts add half weight to each side of the ratio.
             ratio = (support + 0.5 * mixed) / (support + attack + mixed)
             if ratio >= 0.65:
-                candidates.append((cid, support - attack, sum(post["sim"] for post in posts), ratio))
+                candidates.append((cid, support - attack, sum(post["sim"] for post in posts), ratio, issue_count))
         if not candidates:
             return
 
-        best_cid, _, _, ratio = max(candidates, key=lambda candidate: candidate[1:3])
+        best_cid, _, _, ratio, issue_count = max(candidates, key=lambda candidate: candidate[1:3])
         s_list = sup_posts[best_cid]
         s_cnt = len(s_list)
         a_cnt = att_posts.get(best_cid, 0)
@@ -387,6 +390,7 @@ def run_rag_classification(
                 "tier": tier,
                 "method": "local_tfidf_rag",
                 "supporting_posts": s_cnt,
+                "supporting_issues": issue_count,
                 "attacking_posts": a_cnt,
                 "mixed_posts": mixed_posts.get(best_cid, 0),
                 "support_ratio": round(ratio, 3),
@@ -403,20 +407,20 @@ def run_rag_classification(
 
     cur_aid: str | None = None
     cur_posts: list[tuple] = []
-    for aid, text, ptype, created_at, kind, url in session.query(
-        Post.account_id, Post.content_text, Post.post_type, Post.created_at, post_kind_expression(), Post.url,
+    for aid, text, ptype, created_at, kind, url, issue_id in session.query(
+        Post.account_id, Post.content_text, Post.post_type, Post.created_at, post_kind_expression(), Post.url, Post.issue_id,
     ).filter(
         Post.content_text.isnot(None), Post.content_text != ""
-    ).order_by(Post.account_id).yield_per(1000):
+    ).order_by(Post.account_id, Post.issue_id.is_(None), Post.id).yield_per(1000):
         if not aid or aid in protected_ids or is_non_political_bot(aid):
             continue
         if aid != cur_aid:
             if cur_aid and cur_posts:
                 _process_account(cur_aid, cur_posts)
             cur_aid = aid
-            cur_posts = [(text, ptype, created_at, kind, url)]
+            cur_posts = [(text, ptype, created_at, kind, url, issue_id)]
         else:
-            cur_posts.append((text, ptype, created_at, kind, url))
+            cur_posts.append((text, ptype, created_at, kind, url, issue_id))
     if cur_aid and cur_posts:
         _process_account(cur_aid, cur_posts)
 

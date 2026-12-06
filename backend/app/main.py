@@ -41,12 +41,12 @@ def _startup_init_db():
     # API juga harus memastikan schema terbaru (tabel/kolom baru) ada —
     # sebelumnya hanya collector yang init_db, tabel baru bikin API 500 "no such table".
     from .models import init_db
-    from .camp_scoring import discard_legacy_network_assignments
+    from .camp_scoring import discard_unverified_computed_assignments
     init_db()
     s = get_session()
     try:
         seed_default_users(s)
-        discard_legacy_network_assignments(s)
+        discard_unverified_computed_assignments(s)
     finally:
         s.close()
 
@@ -921,12 +921,13 @@ def accounts_list(
             if lst:
                 camp_counts[lst[0]["camp"]] += 1
 
-        # Stance override per akun (global/terbaru)
+        # The directory is account-wide. Issue notes belong to issue views.
         ov_by_acc: dict[str, StanceOverride] = {}
-        for ov in session.query(StanceOverride).all():
-            cur = ov_by_acc.get(ov.account_id)
-            if cur is None or (ov.basis == "manual" and cur.basis != "manual") or (ov.issue_id is None and cur.issue_id is not None):
-                ov_by_acc[ov.account_id] = ov
+        for ov in session.query(StanceOverride).filter(
+            StanceOverride.issue_id.is_(None), StanceOverride.stance_score.isnot(None),
+        ).order_by(case((StanceOverride.basis == "manual", 0), else_=1),
+                   StanceOverride.updated_at.desc().nulls_last(), StanceOverride.id.desc()):
+            ov_by_acc.setdefault(ov.account_id, ov)
 
         all_accs = [a for a in session.query(Account).all() if not is_non_political_bot(a.handle or a.id)]
         total_accounts = len(all_accs)
@@ -1274,7 +1275,7 @@ def delete_account_camp(request: Request, account_id: str, camp_id: str):
 
 @app.post("/api/camps/recompute")
 def recompute_camps_ep(request: Request):
-    """Jalankan ulang auto-klasifikasi kubu (compute_camp_scores) berdasarkan jejaring interaksi."""
+    """Hitung ulang afiliasi dari bukti unggahan yang ditulis akun."""
     from .camp_scoring import compute_camp_scores
     session = get_session()
     try:

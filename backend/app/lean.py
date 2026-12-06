@@ -16,15 +16,16 @@ def estimate_lean(session: Session, account_id: str, issue_id: int | None = None
         return None
     targets = {camp.id: camp.content_keywords or []
                for camp in session.query(Camp).filter(Camp.camp_type != "media")}
-    posts = session.query(Post.content_text).filter(
+    posts = session.query(Post.content_text, Post.issue_id).filter(
         Post.account_id == account_id, Post.content_text.isnot(None),
         post_kind_expression().in_(("original", "reply")),
     )
     if issue_id is not None:
         posts = posts.filter(Post.issue_id == issue_id)
     signals = defaultdict(Counter)
+    issues = defaultdict(set)
     seen = set()
-    for (text,) in posts:
+    for text, post_issue_id in posts.order_by(Post.issue_id.is_(None), Post.id):
         if not has_author_voice(text):
             continue
         fingerprint = evidence_fingerprint(text)
@@ -37,12 +38,17 @@ def estimate_lean(session: Session, account_id: str, issue_id: int | None = None
                 signals[target][direction] += 1
             if len(directions) > 1:
                 signals[target]["mixed"] += 1
+            elif post_issue_id is not None:
+                issues[target, next(iter(directions))].add(post_issue_id)
 
     details = []
     for cid, counts in signals.items():
         support, attack = counts["membela"], counts["menyerang"]
         mixed = counts["mixed"]
         if max(support, attack) - mixed < MIN_DISTINCT_AFFILIATION_POSTS:
+            continue
+        direction = "membela" if support > attack else "menyerang"
+        if issue_id is None and (support == attack or len(issues[cid, direction]) < 2):
             continue
         score = round((support - attack) / (support + attack), 2)
         details.append({"camp": cid, "support_hits": support, "attack_hits": attack,

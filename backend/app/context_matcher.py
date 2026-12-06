@@ -125,6 +125,10 @@ MIN_DISTINCT_AFFILIATION_POSTS = 3
 _RESHARE_OR_NEWS_PREFIX = re.compile(
     r"^\s*(?:rt\s+@|live\s*:|breaking\s+news|siaran\s+langsung|rilis\s+pers)", re.I,
 )
+_REPORTED_HEADLINE = re.compile(
+    r"^\s*(?:warga|narasumber|istana|juru bicara|jubir|polri|relawan|tim relawan|"
+    r"ketua relawan|pengamat|menteri|peserta)\s*:\s*", re.I,
+)
 _ARTICLE_BYLINE = re.compile(r"^\s*(?:Oleh|Penulis)\s*:?\s+[A-Z][\w.'-]+(?:[ \t]+[A-Z][\w.'-]+){1,5}[ \t]*$", re.M)
 _ATTRIBUTED_SPEECH = re.compile(
     r"\b(?:dikutip dari|dilansir dari|baca selengkapnya|ujar(?:nya)?|kata\s+(?:dia|pengunggah|narasumber)|"
@@ -170,7 +174,10 @@ _TARGET_EVALUATION = re.compile(
     r"boneka|antek|partai\s+sadap|terlibat\s+makar|"
     r"(?:harusnya|seharusnya|semestinya)\s+belajar\s+dari|cuma\s+(?:bisa\s+)?(?:janji|pencitraan)))\b", re.I,
 )
-_REPORTED_EVALUATION = re.compile(r"\b(?:sebut|menyebut|nilai|menilai|mengatakan|menganggap|klaim|mengklaim)\b", re.I)
+_REPORTED_EVALUATION = re.compile(
+    r"\b(?:sebut|menyebut|nilai|menilai|mengatakan|menganggap|klaim|mengklaim|ungkap|"
+    r"mengungkapkan|menyatakan|menuturkan|menjelaskan|menegaskan|mengaku|melaporkan|berpendapat)\b", re.I,
+)
 _HYPOTHETICAL_PREFIX = re.compile(r"\b(?:daripada|andai|seandainya)\b", re.I)
 _META_OPINION = re.compile(r"\b(?:bukan\s+(?:makar|kejahatan|kriminal)|tidak\s+(?:dilarang|melanggar\s+hukum))\b", re.I)
 _INTENSIFIER_TAIL = re.compile(r"(?:\s*(?:habis[- ]habisan|keras|total|banget|terus|dulu|saja)){0,3}[\s,.!?]*", re.I)
@@ -267,7 +274,10 @@ def target_stance_evidence(text: str, targets: dict[str, list[str]]) -> dict[str
     signals: dict[str, dict[str, str]] = {}
     for sentence in re.split(r"(?<=[.!?;])|\n+", body):
         writer_established = False
-        for clause in _CLAUSE_BREAK.split(LEADING_MENTION_RE.sub("", sentence.lstrip())):
+        clean_sentence = LEADING_MENTION_RE.sub("", sentence.lstrip())
+        if _REPORTED_HEADLINE.match(clean_sentence):
+            continue
+        for clause in _CLAUSE_BREAK.split(clean_sentence):
             if _ATTRIBUTED_SPEECH.search(clause):
                 writer_established = False
                 continue
@@ -288,6 +298,9 @@ def target_stance_evidence(text: str, targets: dict[str, list[str]]) -> dict[str
             for cue, direction, direct in sorted(cues, key=lambda item: item[0].start()):
                 prefix = clause[:cue.start()]
                 if _NEGATED_CUE_RE.search(prefix) or _HYPOTHETICAL_PREFIX.search(prefix):
+                    continue
+                attribution = _REPORTED_EVALUATION.search(prefix)
+                if attribution and not _AUTHOR_VOICE_RE.search(prefix, 0, attribution.start()):
                     continue
                 if _META_OPINION.search(clause, cue.end()):
                     continue

@@ -47,6 +47,7 @@ export default function Dossier({
       stance_score: dossierApi.stance_score,
       stance_basis: dossierApi.stance_basis,
       stance_target: dossierApi.stance_target,
+      stance_scope: dossierApi.stance_scope,
       stance_source: dossierApi.stance_source,
       stance_note: dossierApi.stance_note,
       lean_estimate: dossierApi.lean_estimate,
@@ -184,7 +185,7 @@ export default function Dossier({
       <div className="dossier-stance">
         <div className="dossier-row">
           <span className="muted small" style={{ fontWeight: 600 }}>
-            Stance vs {info.stance_target || 'Pemerintah'}
+            {info.stance_scope === 'issue' ? 'Sikap pada isu' : 'Sikap akun'} terhadap {info.stance_target || 'pemerintah'}
           </span>
           {info.stance_basis === 'insufficient' || info.stance_score == null ? (
             <span className="stance-badge" style={{ background: '#64748b' }}>MINIM DATA</span>
@@ -216,7 +217,7 @@ export default function Dossier({
 
         <div className="muted small">
           {info.stance_basis === 'insufficient' || info.stance_score == null
-            ? 'Post akun < 3 dalam periode — stance belum dihitung'
+            ? 'Belum ada skor sikap untuk lingkup ini'
             : info.stance_basis === 'inferred'
               ? 'Node placeholder — akun belum punya profil di backend'
               : info.stance_basis === 'seed'

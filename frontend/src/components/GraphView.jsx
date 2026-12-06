@@ -998,6 +998,7 @@ export default function GraphView({
                 {hoverNode.stance_score == null ? 'Stance: minim data'
                   : (hoverNode.stance_score || 0) >= 0.15 ? 'Pro pemerintah'
                   : (hoverNode.stance_score || 0) <= -0.15 ? 'Kontra pemerintah' : 'Netral'}
+                {hoverNode.stance_scope === 'issue' ? ' · pada isu ini' : ''}
                 {hoverNode.stance_basis === 'seed' ? ' (baseline)' : ''}
               </div>
               {hoverNode.camp && campsById[hoverNode.camp] && (

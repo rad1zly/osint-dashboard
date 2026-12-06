@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 
 import networkx as nx
-from sqlalchemy import and_, func, or_
+from sqlalchemy import and_, case, func, or_
 
 from .account_identity import account_identity
 from .models import Account, Camp, AccountCamp, Interaction, Post, StanceOverride, get_session
@@ -44,7 +44,8 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
     Node = SEMUA akun yang aktif di window (posting ATAU jadi endpoint edge), opsional +
     akun ber-baseline nonaktif (include_seeds). Edge = interaksi window (per-isu juga
     menyertakan edge global post_view yang target-nya aktif). Stance mengikuti rantai
-    prioritas manual > seed > aggregate (>3 post) > insufficient. Louvain + betweenness
+    prioritas catatan isu lalu catatan global, dengan koreksi manual diutamakan
+    dalam tiap lingkup. Sentimen unggahan tersedia terpisah. Louvain + betweenness
     memakai bobot tipe edge; payload `weight` tetap jumlah interaksi mentah.
     """
     now = datetime.now(timezone.utc)
@@ -71,7 +72,10 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
             if iss is None:
                 return {"nodes": [], "edges": []}
             q = q.filter(Post.issue_id == iss.id)
-        post_accs = {p.account_id for p in q.all()}
+        sentiments = defaultdict(list)
+        for aid, sentiment in q.with_entities(Post.account_id, Post.sentiment):
+            sentiments[aid].append(sentiment)
+        post_accs = set(sentiments)
 
         edges_q = session.query(Interaction).filter(
             Interaction.first_seen <= t_to, Interaction.last_seen >= t_from)
@@ -111,7 +115,12 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
                 pass
         bet = nx.betweenness_centrality(G, weight="weight") if len(G) <= 3000 else {}
 
-        overrides = {(s.account_id, s.issue_id): s for s in session.query(StanceOverride).all()}
+        overrides = {}
+        for override in session.query(StanceOverride).filter(StanceOverride.stance_score.isnot(None)).order_by(
+            case((StanceOverride.basis == "manual", 0), else_=1),
+            StanceOverride.updated_at.desc().nulls_last(), StanceOverride.id.desc(),
+        ):
+            overrides.setdefault((override.account_id, override.issue_id), override)
         camps_by_acc: dict[str, list] = defaultdict(list)
         for ac in session.query(AccountCamp).all():
             camps_by_acc[ac.account_id].append(ac)
@@ -125,8 +134,7 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
         if include_seeds:
             # Akun ber-baseline stance/kubu ikut jadi node walau nonaktif di window —
             # "akun yang diketahui arahnya tapi sedang diam" bernilai utk pemantauan.
-            ov_accs = {s.account_id for s in session.query(StanceOverride).all()
-                       if s.issue_id == (iss.id if issue else None) or s.issue_id is None}
+            ov_accs = {aid for aid, iid in overrides if iid in (None, iss.id if issue else None)}
             all_ids |= ov_accs | camp_ids
         known = {a.id: a for a in session.query(Account).filter(Account.id.in_(all_ids)).all()} if all_ids else {}
         # §9a filter platform: node & edge di luar platform terpilih dibuang —
@@ -140,7 +148,6 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
             all_ids = {aid for aid in all_ids
                        if known.get(aid) is not None
                        and (known[aid].platform or "").lower() in platforms}
-        MIN_POSTS_FOR_STANCE = 3  # di bawah ini: stance_score=null, basis="insufficient"
         # issues_count per akun (§7 Peta Buzzer: akun lintas-isu = sinyal antar-gerakan)
         ic_rows = session.query(Post.account_id, func.count(func.distinct(Post.issue_id))) \
             .filter(Post.account_id.in_(all_ids), Post.issue_id.isnot(None)) \
@@ -152,15 +159,7 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
             # Penanda eksplisit utk FE: node hanya ada karena include_seeds (tanpa aktivitas)
             seed_only = include_seeds and aid not in post_accs and aid not in edge_acc_ids
             ov = overrides.get((aid, iss.id) if issue else (aid, None)) or overrides.get((aid, None))
-            posts_a = session.query(Post).filter(
-                Post.account_id == aid, Post.created_at >= t_from, Post.created_at <= t_to).all()
-            sent_avg = _sentiment_score([p.sentiment for p in posts_a])
-            if ov:
-                stance, basis = ov.stance_score, ov.basis
-            elif len(posts_a) >= MIN_POSTS_FOR_STANCE:
-                stance, basis = round(sent_avg, 3), "aggregate"
-            else:
-                stance, basis = None, "insufficient"
+            post_sentiments = sentiments.get(aid)
             stance_source = None
             if ov and ov.source_quote:
                 stance_source = f"{ov.source_doc or 'baseline'} · \"{ov.source_quote}\""
@@ -185,9 +184,10 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
                 "platform": acc.platform if acc else (platform or "unknown"),
                 "profile_image": acc.profile_image if acc else None,
                 "tier": acc.tier if acc else None,
-                "stance_score": stance,
-                "stance_target": ov.stance_target if ov else "Pemerintah",
-                "stance_basis": basis,
+                "stance_score": ov.stance_score if ov else None,
+                "stance_target": ov.stance_target if ov else None,
+                "stance_basis": ov.basis if ov else "insufficient",
+                "stance_scope": ("issue" if ov.issue_id is not None else "global") if ov else None,
                 "stance_source": stance_source,
                 "stance_note": stance_note,
                 "seed_only": seed_only,
@@ -196,7 +196,7 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
                 "community": communities.get(aid),
                 "degree": DG.degree(aid) if aid in DG else 0,
                 "betweenness": round(bet.get(aid, 0.0), 5),
-                "sentiment_avg": round(sent_avg, 3) if posts_a else None,
+                "sentiment_avg": round(_sentiment_score(post_sentiments), 3) if post_sentiments else None,
                 "first_seen": _epoch_ms(acc.first_seen) if acc else None,
                 "last_seen": _epoch_ms(acc.last_seen) if acc else None,
             })
@@ -256,7 +256,7 @@ def build_graph(issue: str | None, from_ms: str | None, to_ms: str | None,
 
 
 def _sentiment_score(sents: list[str | None]) -> float:
-    """Konversi label sentimen ke skor -1..1 sbg proxy stance aggregate (P2 diganti Sentiment Target)."""
+    """Konversi label sentimen unggahan ke skor rata-rata -1..1."""
     if not sents:
         return 0.0
     val = {"positive": 1.0, "neutral": 0.0, "negative": -1.0}

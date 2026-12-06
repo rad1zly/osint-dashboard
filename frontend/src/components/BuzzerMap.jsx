@@ -26,9 +26,9 @@ const BASIS_LABEL = {
   manual: 'koreksi manual',
   seed: 'catatan awal lintas isu',
   known_actor: 'akun resmi/tokoh',
-  content: 'analisis konten',
-  content_faksi: 'konten faksi politik',
-  content_mixed: 'konten campuran',
+  content: 'sikap dari konten lintas isu',
+  content_faksi: 'konten lintas isu tentang faksi politik',
+  content_mixed: 'sikap campuran lintas isu',
   sentiment_consistent: 'pola konsisten',
   network_rt: 'ko-amplifikasi RT',
 };

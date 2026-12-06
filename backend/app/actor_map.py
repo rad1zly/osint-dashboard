@@ -56,12 +56,6 @@ KNOWN_CAMP_HANDLES: dict[str, tuple[str, str]] = {
     "aniesbaswedan": ("anies", "oposisi"),
     "ganjarpranowo": ("ganjar", "oposisi"),
     "pdiperjuangan": ("pdip", "oposisi"),
-    "bemsi_official": ("akademisi_kampus", "oposisi"),
-    "kontras": ("ngo_ham", "oposisi"),
-    "ylbhi": ("ngo_ham", "oposisi"),
-    "antikorupsi": ("ngo_antikorupsi", "oposisi"),
-    "walhinasional": ("ngo_lingkungan", "oposisi"),
-    "safenetvoice": ("ngo_ham", "oposisi"),
 }
 
 SPAM_PROMO_RE = re.compile(
@@ -170,7 +164,9 @@ def _cached_snapshot() -> dict:
             "issues": Counter(),
             "gov_pro": 0,
             "gov_contra": 0,
-            "faksi_anti_solo": 0,
+            "gov_pro_issues": set(),
+            "gov_contra_issues": set(),
+            "faksi_anti_solo_issues": set(),
             "supports": Counter(),
             "attacks": Counter(),
             "quotes": [],
@@ -181,7 +177,7 @@ def _cached_snapshot() -> dict:
         # Viral tweets reconstructed from `RT @handle: <body>`
         reposted_origins: dict[str, set[int]] = defaultdict(set)
 
-        def analyze_authored_text(aid: str, body: str, url: str | None) -> None:
+        def analyze_authored_text(aid: str, body: str, url: str | None, issue_id: int | None) -> None:
             st = stats[aid]
             cleaned = clean_post_text(body)
             if not cleaned:
@@ -202,10 +198,14 @@ def _cached_snapshot() -> dict:
             st["attacks"].update(attacks)
             if (supports - attacks) & {"prabowo", "gibran", "gerindra"}:
                 st["gov_pro"] += 1
+                if issue_id is not None:
+                    st["gov_pro_issues"].add(issue_id)
             if (attacks - supports) & {"prabowo", "gerindra", "pan"}:
                 st["gov_contra"] += 1
-            if "prabowo" in supports - attacks and "solo" in attacks - supports:
-                st["faksi_anti_solo"] += 1
+                if issue_id is not None:
+                    st["gov_contra_issues"].add(issue_id)
+            if issue_id is not None and "prabowo" in supports - attacks and "solo" in attacks - supports:
+                st["faksi_anti_solo_issues"].add(issue_id)
 
             if evidence and len(st["quotes"]) < 3:
                 phrase = next(phrase for directions in evidence.values() for phrase in directions.values())
@@ -219,7 +219,7 @@ def _cached_snapshot() -> dict:
         for aid, iid, kind, text, eng, url in session.query(
             Post.account_id, Post.issue_id, post_kind_expression(), Post.content_text,
             Post.engagement, Post.url,
-        ).yield_per(2000):
+        ).order_by(Post.issue_id.is_(None), Post.id).yield_per(2000):
             if not aid or is_non_political_bot(aid):
                 continue
             if iid in issues_all:
@@ -254,7 +254,7 @@ def _cached_snapshot() -> dict:
             signature = evidence_fingerprint(raw_text)
             if signature and signature not in seen_text_per_acc[aid]:
                 seen_text_per_acc[aid].add(signature)
-                analyze_authored_text(aid, raw_text, url)
+                analyze_authored_text(aid, raw_text, url, iid)
 
         # Preserve inferred reach without presenting a repost as the author's text.
         for aid, issue_ids in reposted_origins.items():
@@ -329,10 +329,10 @@ def _cached_snapshot() -> dict:
                 cid = ac_list[0].camp_id
                 st = stats.get(aid)
                 if cid in ("prabowo", "gerindra", "gibran", "golkar", "pan", "bahlil", "erick", "andara", "pkb", "demokrat"):
-                    pole = "antar_faksi" if (st and st["faksi_anti_solo"] >= 2) else "pro_pemerintah"
+                    pole = "antar_faksi" if (st and len(st["faksi_anti_solo_issues"]) >= 2) else "pro_pemerintah"
                     actor_pole[aid] = (pole, ac_list[0].basis, 0.92)
                     continue
-                elif cid in ("anies", "ganjar", "pdip", "pks", "akademisi_kampus", "ngo_ham", "ngo_antikorupsi", "ngo_lingkungan"):
+                elif cid in ("anies", "ganjar", "pdip", "pks"):
                     actor_pole[aid] = ("oposisi", ac_list[0].basis, 0.90)
                     continue
 
@@ -340,14 +340,16 @@ def _cached_snapshot() -> dict:
             if not st:
                 continue
 
-            gp, gc, anti_solo = st["gov_pro"], st["gov_contra"], st["faksi_anti_solo"]
-            if anti_solo >= 1 and gp >= gc:
+            gp, gc = st["gov_pro"], st["gov_contra"]
+            anti_solo = len(st["faksi_anti_solo_issues"])
+            pro_issues, contra_issues = st["gov_pro_issues"], st["gov_contra_issues"]
+            if anti_solo >= 2 and gp >= gc:
                 actor_pole[aid] = ("pro_pemerintah", "content_faksi", round(min(0.90, 0.58 + 0.08 * (gp + anti_solo)), 2))
-            elif gc >= 2 and gc >= gp * 1.5:
+            elif len(contra_issues) >= 2 and gc >= gp * 1.5:
                 actor_pole[aid] = ("oposisi", "content", round(min(0.92, 0.55 + 0.07 * gc), 2))
-            elif gp >= 2 and gp >= gc * 1.5:
+            elif len(pro_issues) >= 2 and gp >= gc * 1.5:
                 actor_pole[aid] = ("pro_pemerintah", "content", round(min(0.92, 0.55 + 0.07 * gp), 2))
-            elif gp and gc:
+            elif pro_issues and contra_issues and len(pro_issues | contra_issues) >= 2:
                 actor_pole[aid] = ("antar_faksi", "content_mixed", 0.60)
 
         # Pass 2: Co-Amplification Stance & Camp Propagation for Retweeters / Amplifiers
@@ -517,7 +519,7 @@ def _cached_snapshot() -> dict:
                 "stance_pole": pole_info[0] if pole_info else "belum_terarah",
                 "stance_basis": pole_info[1] if pole_info else None,
                 "stance_confidence": pole_info[2] if pole_info else None,
-                "faksi_anti_solo": bool(st and st["faksi_anti_solo"] >= 1),
+                "faksi_anti_solo": bool(st and len(st["faksi_anti_solo_issues"]) >= 2),
                 "camp": ac_list[0].camp_id if ac_list else None,
                 "camp_basis": ac_list[0].basis if ac_list else None,
                 "assignments": [{"camp": row.camp_id, "score": row.score, "basis": row.basis,
