@@ -1308,19 +1308,16 @@ def dossier(request: Request, account_id: str, days: int = 30, issue: str | None
             post_query = post_query.filter(Post.issue_id == topic.id)
         posts = post_query.filter(Post.created_at >= since).all() if not scoped else []
         issue_ids = {topic.id} if scoped else {p.issue_id for p in posts if p.issue_id}
-        # Resolusi stance JUGA untuk akun tanpa aktivitas. Prioritas: override yang isunya
-        # match dgn post terbaru > override issue terbaru > global (manual > seed di basis-nya).
-        ovs = session.query(StanceOverride).filter(StanceOverride.account_id == account_id).all()
-        ov_issue = ov_global = None
-        for ov in ovs:
-            if ov.issue_id in issue_ids:
-                ov_issue = ov_issue or ov
-            elif ov.issue_id is None:
-                ov_global = ov_global or ov
-        if not scoped and ov_issue is None and ovs:
-            issue_overrides = [o for o in ovs if o.issue_id is not None]
-            ov_issue = max(issue_overrides or ovs, key=lambda o: o.updated_at or datetime.min.replace(tzinfo=timezone.utc))
-        ov = ov_issue or ov_global
+        overrides = session.query(StanceOverride).filter(
+            StanceOverride.account_id == account_id, StanceOverride.stance_score.isnot(None),
+        )
+        scope = StanceOverride.issue_id.is_(None)
+        if scoped:
+            scope = scope | (StanceOverride.issue_id == topic.id)
+        ov = overrides.filter(scope).order_by(
+            StanceOverride.issue_id.is_(None), case((StanceOverride.basis == "manual", 0), else_=1),
+            StanceOverride.updated_at.desc().nulls_last(), StanceOverride.id.desc(),
+        ).first()
         stance_source = f"{ov.source_doc or 'baseline'} · \"{ov.source_quote}\"" if ov and ov.source_quote else None
         stance_note = ov.axis_note if ov else None
         lean = None
@@ -1374,6 +1371,7 @@ def dossier(request: Request, account_id: str, days: int = 30, issue: str | None
             "stance_score": ov.stance_score if ov else None,
             "stance_target": ov.stance_target if ov else "Pemerintah",
             "stance_basis": ov.basis if ov else "insufficient",
+            "stance_scope": ("issue" if ov.issue_id is not None else "global") if ov else None,
             "stance_source": stance_source,
             "stance_note": stance_note,
             "lean_estimate": lean,

@@ -16,15 +16,15 @@ const ROLE_META = {
 };
 
 const POLE_META = {
-  oposisi: { label: 'Oposisi / Kontra-Pemerintah', cls: 'neg-pill' },
+  oposisi: { label: 'Kritis terhadap pemerintah', cls: 'neg-pill' },
   pro_pemerintah: { label: 'Pro-Pemerintah', cls: 'on' },
   antar_faksi: { label: 'Dinamika Antar-Faksi', cls: 'off' },
-  belum_terarah: { label: 'Pengangkat Isu (Netral)', cls: 'off' },
+  belum_terarah: { label: 'Sikap belum teridentifikasi', cls: 'off' },
 };
 
 const BASIS_LABEL = {
   manual: 'koreksi manual',
-  seed: 'seed terverifikasi',
+  seed: 'catatan awal lintas isu',
   known_actor: 'akun resmi/tokoh',
   content: 'analisis konten',
   content_faksi: 'konten faksi politik',
@@ -248,10 +248,10 @@ export default function BuzzerMap({
                   className="kpi-card"
                   style={{ cursor: 'pointer', borderColor: poleFilter === 'oposisi' ? 'var(--kontra)' : undefined }}
                   onClick={() => { setPoleFilter(poleFilter === 'oposisi' ? 'all' : 'oposisi'); setAmOffset(0); }}
-                  title="Klik untuk memfilter khusus aktor Oposisi / Kontra-Pemerintah"
+                  title="Filter akun yang terindikasi kritis terhadap pemerintah"
                 >
                   <div className="kpi-top">
-                    <span className="kpi-label">Terindikasi Oposisi</span>
+                    <span className="kpi-label">Kritis terhadap pemerintah</span>
                     <span className="kpi-ico kontra">⚔</span>
                   </div>
                   <div className="kpi-val" style={{ color: 'var(--kontra-text)' }}>
@@ -381,7 +381,7 @@ export default function BuzzerMap({
                 <span className="muted small" style={{ fontWeight: 600, marginLeft: 8 }}>Sikap:</span>
                 {[
                   ['all', 'Semua Sikap'],
-                  ['oposisi', '⚔ Oposisi'],
+                  ['oposisi', '⚔ Kritis terhadap pemerintah'],
                   ['pro_pemerintah', '🛡 Pro-Pemerintah'],
                   ['antar_faksi', '⚡ Antar-Faksi'],
                 ].map(([id, lbl]) => (

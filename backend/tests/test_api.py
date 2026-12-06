@@ -942,3 +942,39 @@ def test_actor_issue_history_covers_all_issues_without_attributing_quotes(client
     dossier = client.get("/api/accounts/issue-history-test%7Ctwitter/dossier").json()
     assert len(dossier["issue_activity"]) == 6
 
+
+def test_issue_stance_seed_does_not_override_cross_issue_content(client):
+    from app.actor_map import invalidate_actor_map
+    from app.models import StanceOverride
+
+    aid = "scoped-stance-seed-test|twitter"
+    with get_session() as session:
+        camp = session.get(Camp, "prabowo")
+        if camp is None:
+            session.add(Camp(id="prabowo", label="Prabowo", content_keywords=["Prabowo"]))
+        report = Issue(name="Laporan pemerintah uji untuk lingkup sikap", query='"pemerintah"')
+        policy = Issue(name="Kritik kebijakan uji untuk lingkup sikap", query='"kebijakan"')
+        session.add_all([report, policy, Account(id=aid, handle="scoped-stance-seed-test", platform="twitter")])
+        session.flush()
+        session.add(StanceOverride(account_id=aid, issue_id=report.id, stance_score=0.8, basis="seed"))
+        session.add_all([
+            Post(id="seed-scope-report", account_id=aid, issue_id=report.id, post_type="tweet",
+                 content_text="Istana menyebut Prabowo menghadiri rapat."),
+            Post(id="seed-scope-first-criticism", account_id=aid, issue_id=policy.id, post_type="tweet",
+                 content_text="Saya kritik Prabowo soal kebijakan pajak."),
+            Post(id="seed-scope-second-criticism", account_id=aid, issue_id=policy.id, post_type="tweet",
+                 content_text="Kami mengecam Prabowo soal transparansi anggaran."),
+        ])
+        session.commit()
+        report_name, policy_name = report.name, policy.name
+
+    invalidate_actor_map()
+    actor = client.get("/api/actor_map", params={"q": "scoped-stance-seed-test"}).json()["actors"][0]
+    assert (actor["stance_pole"], actor["stance_basis"], actor["camp"]) == ("oposisi", "content", None)
+    assert actor["attacks"][0]["hits"] == 2 and actor["supports"] == []
+    path = "/api/accounts/scoped-stance-seed-test%7Ctwitter/dossier"
+    assert client.get(path).json()["stance_score"] is None
+    assert client.get(path, params={"issue": policy_name}).json()["stance_score"] is None
+    scoped = client.get(path, params={"issue": report_name}).json()
+    assert (scoped["stance_score"], scoped["stance_basis"], scoped["stance_scope"]) == (0.8, "seed", "issue")
+

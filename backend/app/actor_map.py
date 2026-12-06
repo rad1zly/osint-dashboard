@@ -11,7 +11,7 @@ import re
 from threading import Lock
 import time
 
-from sqlalchemy import func
+from sqlalchemy import case, func
 
 from .account_identity import account_identity
 from .bot_filter import extract_handle, is_non_political_bot
@@ -144,10 +144,12 @@ def _cached_snapshot() -> dict:
         for lst in ac_by_acc.values():
             lst.sort(key=lambda x: (basis_rank.get(x.basis, 3), -(x.score or 0)))
 
-        stance_by_acc: dict[str, list[StanceOverride]] = defaultdict(list)
-        for so in session.query(StanceOverride).all():
-            if so.stance_score is not None:
-                stance_by_acc[so.account_id].append(so)
+        global_stance = {}
+        for override in session.query(StanceOverride).filter(
+            StanceOverride.issue_id.is_(None), StanceOverride.stance_score.isnot(None),
+        ).order_by(case((StanceOverride.basis == "manual", 0), else_=1),
+                   StanceOverride.updated_at.desc().nulls_last(), StanceOverride.id.desc()):
+            global_stance.setdefault(override.account_id, override)
 
         # Pre-identify media accounts
         media_accounts: set[str] = set()
@@ -311,16 +313,15 @@ def _cached_snapshot() -> dict:
                 actor_pole[aid] = (pole, "known_actor", 0.95)
                 continue
 
-            # Check manual / seed stance overrides
-            ovs = stance_by_acc.get(aid, [])
-            if ovs:
-                avg_so = sum(o.stance_score for o in ovs) / len(ovs)
-                basis = "manual" if any(o.basis == "manual" for o in ovs) else "seed"
-                if avg_so <= -0.2:
-                    actor_pole[aid] = ("oposisi", basis, round(min(1.0, abs(avg_so)), 2))
+            # The map describes account-wide stance. Issue notes stay in the issue dossier.
+            override = global_stance.get(aid)
+            if override is not None:
+                score = override.stance_score
+                if score <= -0.2:
+                    actor_pole[aid] = ("oposisi", override.basis, round(min(1.0, abs(score)), 2))
                     continue
-                elif avg_so >= 0.2:
-                    actor_pole[aid] = ("pro_pemerintah", basis, round(min(1.0, avg_so), 2))
+                if score >= 0.2:
+                    actor_pole[aid] = ("pro_pemerintah", override.basis, round(min(1.0, score), 2))
                     continue
 
             # Seed/manual camp
