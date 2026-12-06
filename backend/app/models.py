@@ -173,6 +173,13 @@ class AccountCamp(Base):
     __table_args__ = (UniqueConstraint("account_id", "camp_id", name="u_ac"),)
 
 
+class RetrievedSupport(Base):
+    __tablename__ = "retrieved_support"
+    account_id = Column(String, ForeignKey("accounts.id"), primary_key=True)
+    camp_id = Column(String, ForeignKey("camps.id"), primary_key=True)
+    evidence = Column(JSON, nullable=False)
+
+
 class AccountProfile(Base):
     """Profil terlaporkan (basis 'reported'): metadata + narasi manual dari deck/laporan.
     Sengaja terpisah dari statistik live — sumbernya manusia, bukan mesin."""

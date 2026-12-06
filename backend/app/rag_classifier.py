@@ -35,7 +35,7 @@ from .context_matcher import (
     target_stance_evidence,
 )
 from .issue_participants import post_kind_expression
-from .models import Account, AccountCamp, AccountProfile, Camp, Post
+from .models import Account, AccountCamp, AccountProfile, Camp, Post, RetrievedSupport
 
 WORD_RE = re.compile(r"[a-zA-Z0-9]{2,28}")
 
@@ -262,6 +262,7 @@ def run_rag_classification(
     """
     min_support_posts = max(min_support_posts, MIN_DISTINCT_AFFILIATION_POSTS)
     rag_index, handle_to_camp = build_rag_index(session)
+    session.query(RetrievedSupport).delete(synchronize_session=False)
     if not rag_index.camps:
         return {"assigned": 0, "kb_docs_total": 0}
 
@@ -331,7 +332,12 @@ def run_rag_classification(
                     att_posts[cid] += 1
                 elif cid in evidence:
                     quote = directions["membela"]
-                    signature = evidence_fingerprint(quote)
+                    signature = evidence_fingerprint(re.sub(r"\bdi\s+hati\b", "dihati", quote, flags=re.I))
+                    signature = re.sub(r"\b(?:presiden|bapak|pak)\s+", "", signature)
+                    for alias in sorted(political_targets[cid], key=len, reverse=True):
+                        term = evidence_fingerprint(alias)
+                        if term:
+                            signature = re.sub(r"\b" + re.escape(term) + r"\b", "<target>", signature)
                     if signature in seen_support[cid]:
                         continue
                     seen_support[cid].add(signature)
@@ -349,6 +355,14 @@ def run_rag_classification(
 
         if not sup_posts:
             return
+
+        for cid, posts in sup_posts.items():
+            if len(posts) >= 2:
+                session.add(RetrievedSupport(account_id=aid, camp_id=cid, evidence={
+                    "support": len(posts), "criticism": att_posts[cid], "mixed": mixed_posts[cid],
+                    "issues": len({p["issue_id"] for p in posts if p["issue_id"] is not None}),
+                    "quotes": sorted(posts, key=lambda p: -p["sim"])[:5],
+                }))
 
         if max(map(len, sup_posts.values())) < min_support_posts:
             skipped_single_post += 1

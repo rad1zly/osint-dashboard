@@ -719,6 +719,8 @@ def test_issue_profile_uses_names_without_losing_numeric_id_reference(client):
     ('"Saya mendukung Tokoh Biru," ujar warga. Aku kritik Tokoh Merah.', {"merah": {"menyerang"}}),
     ("Menurut warga, Tokoh Biru layak didukung, tapi aku kritik Tokoh Merah.", {"merah": {"menyerang"}}),
     ("Awak kapal mendukung Tokoh Merah saat audiensi.", {}),
+    ("Awak mendukung Tokoh Biru jika menurunkan pajak.", {}),
+    ("Dukung aksi pemakzulan Tokoh Merah.", {"merah": {"menyerang"}}),
     ("Awak dengar bahwa warga mendukung Tokoh Merah.", {}),
     ("Saya berada di belakang Tokoh Merah saat berfoto.", {}),
     ("Kritik Tokoh Merah boleh. Kalau kebijakannya salah, kritik.", {}),
@@ -814,6 +816,9 @@ def test_reporting_and_duplicate_posts_do_not_create_political_affiliation(clien
         assert session.query(AccountCamp).filter_by(account_id=aid, camp_id=camp.id).one_or_none() is None
         assert estimate_lean(session, aid) is None
         assert estimate_lean(session, aid, issue.id)["arah"] == "membela"
+        retrieved = client.get("/api/retrieved_support").json()
+        sample = next(r for r in retrieved if r["account"] == aid)
+        assert sample["support"] == 3 and sample["issues"] == 1 and sample["quotes"]
         reply.issue_id = other_issue.id
         session.commit()
         assert not compute_camp_scores(session).get("error")

@@ -164,6 +164,17 @@ export default function AccountsDirectory({
   const [recomputeBusy, setRecomputeBusy] = useState(false);
   const [mockAccountsState, setMockAccountsState] = useState(MOCK_ACCOUNTS);
   const [reloadTick, setReloadTick] = useState(0);
+  const [retrieved, setRetrieved] = useState([]);
+  useEffect(() => {
+    if (dataSource !== 'live') return;
+    let current = true;
+    fetch('/api/retrieved_support').then(r => {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    }).then(rows => { if (current) setRetrieved(rows); })
+      .catch(() => { if (current) setRetrieved(null); });
+    return () => { current = false; };
+  }, [dataSource, reloadTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -583,6 +594,18 @@ export default function AccountsDirectory({
             </button>
           )}
         </div>
+
+        {dataSource === 'live' && (retrieved === null
+          ? <p>Gagal memuat bukti dukungan.</p>
+          : <details className="dossier-card">
+              <summary>Bukti dukungan berulang di seluruh rekaman · {new Set(retrieved.map(r => r.account)).size} akun</summary>
+              {retrieved.map(r => <div key={r.account + r.target}>
+                <strong>{r.account.split('|')[0]} · {targetName(r.target)}</strong>
+                <p>{r.support} unggahan mendukung · {r.criticism} mengkritik · {r.mixed} campuran · {r.issues} isu terhubung ke bukti dukungan</p>
+                {r.quotes.map(q => <p key={q.text}>“{q.text}” {q.url && /^https?:\/\//i.test(q.url) &&
+                  <a href={q.url} target="_blank" rel="noopener noreferrer">Buka unggahan ↗</a>}</p>)}
+              </div>)}
+            </details>)}
 
         <div className="camp-filter-bar">
           <select

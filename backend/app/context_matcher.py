@@ -144,12 +144,12 @@ _BACKING_CONTEXT = re.compile(
 )
 _CLAUSE_BREAK = re.compile(r"\b(?:tapi|tetapi|namun|sedangkan|sementara|sebaliknya|melainkan)\b", re.I)
 _DIRECT_SUPPORT_RE = re.compile(
-    r"\b(?:dukung|mendukung|bela|membela|belain|apresiasi|mengapresiasi|setuju|"
+    r"\b(?:(?:dukung|mendukung)(?!\s+(?:aksi\s+)?(?:pemakzulan|pencopotan|pengunduran))|bela|membela|belain|apresiasi|mengapresiasi|setuju|"
     r"kawal|mengawal|pilih|memilih|coblos|nyoblos|"
     r"(?:berada\s+)?di\s+belakang|berpihak\s+(?:pada|kepada)|bangga\s+(?:sama|pada|dengan|punya))\b", re.I,
 )
 _DIRECT_CRITICISM_RE = re.compile(
-    r"\b(?:kritik|mengkritik|kecam|mengecam|tolak|menolak|protes|memprotes|makzulkan|"
+    r"\b(?:(?:dukung|mendukung)\s+(?:aksi\s+)?(?:pemakzulan|pencopotan)|kritik|mengkritik|kecam|mengecam|tolak|menolak|protes|memprotes|makzulkan|"
     r"boikot|copot|pecat|tangkap|adili|pidanakan|penjarakan|borgol|turunkan|lengserkan|"
     r"bubarkan|hujat|menghujat|ngehate|kecewa\s+(?:pada|dengan|sama))\b", re.I,
 )
@@ -313,6 +313,10 @@ def target_stance_evidence(text: str, targets: dict[str, list[str]]) -> dict[str
                 after = min((item.start() for item in direct_cues if item.start() >= cue.end()), default=len(clause))
                 nearby = [(left, right, target) for left, right, target in spans if before <= left and right <= after]
                 target = _nearby_target(clause, cue, nearby, direct, owns_cue)
+                if target and direct and direction == "membela" and re.search(
+                    r"\b(?:jika|apabila|asalkan|seandainya)\b", clause[cue.end():], re.I
+                ):
+                    continue
                 if target:
                     signals.setdefault(target, {})[direction] = clause.strip()
             if not sentence.rstrip().endswith("?"):

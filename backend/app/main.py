@@ -1273,6 +1273,16 @@ def delete_account_camp(request: Request, account_id: str, camp_id: str):
         session.close()
 
 
+@app.get("/api/retrieved_support")
+def retrieved_support(request: Request):
+    from .models import RetrievedSupport
+    with get_session() as session:
+        require_roles(request, session, VALID_ROLES)
+        rows = session.query(RetrievedSupport, Camp.label).join(Camp).all()
+        result = [{"account": row.account_id, "target": label, **row.evidence} for row, label in rows]
+        return sorted(result, key=lambda item: (-item["support"], item["account"], item["target"]))
+
+
 @app.post("/api/camps/recompute")
 def recompute_camps_ep(request: Request):
     """Hitung ulang afiliasi dari bukti unggahan yang ditulis akun."""
