@@ -1,5 +1,6 @@
 """Collect bounded, attributable text evidence for active issue participants."""
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
 import logging
@@ -73,7 +74,8 @@ def _participants_due(session, now, limit, targets):
 
 def _cross_issue_due(session, now, limit):
     cross_issue = session.query(Post.account_id, func.count(func.distinct(Post.issue_id)).label("issues")).filter(
-        Post.issue_id.isnot(None),
+        Post.issue_id.isnot(None), Post.created_at >= now - timedelta(days=75),
+        post_kind_expression().in_(("original", "reply")),
     ).group_by(Post.account_id).having(func.count(func.distinct(Post.issue_id)) >= 2).subquery()
     protected = session.query(AccountCamp.account_id).join(Camp).filter(
         AccountCamp.basis.in_(("manual", "seed")) | (Camp.camp_type == "media"),
@@ -123,10 +125,41 @@ def store_account_evidence(session, account, records, targets, seen=None) -> int
     return inserted
 
 
-def refresh_account_evidence(session, *, account_ids=None, limit=8) -> dict:
-    """Sample account text outside the monitored issue, preserving issue attribution."""
+def _fetch_history(handle, platform, now, topic_search):
     from .collector import _ms, run_mi_retry
 
+    records = []
+    failures = 0
+    for younger, older in PROFILE_WINDOWS:
+        # A slow or rejected filtered query gets one retry for the same date range.
+        search = topic_search if younger else None
+        for attempt in range(2):
+            try:
+                response = run_mi_retry(
+                    "Latest Posts", username=handle, platforms=[platform], size=90, order="DESC",
+                    search=search if attempt == 0 else None, process_timeout=15,
+                    date_start=_ms(now - timedelta(days=older)), date_end=_ms(now - timedelta(days=younger)),
+                )
+            except (OSError, subprocess.TimeoutExpired):
+                logger.debug("History request failed for %s|%s", handle, platform, exc_info=True)
+                continue
+            if response.get("status") == "Success":
+                rows = response.get("data") or []
+                records.extend(dict(zip(rows[0], row)) for row in rows[1:])
+                break
+            message = str(response.get("message", ""))
+            if "EMPTY_RESULT_SET" in message or "DATA_NOT_FOUND" in message:
+                if search and attempt == 0:
+                    continue
+                break
+        else:
+            failures += 1
+            logger.warning("History window failed for %s|%s (%s–%s days)", handle, platform, younger, older)
+    return records, failures
+
+
+def refresh_account_evidence(session, *, account_ids=None, limit=16, budget_seconds=100) -> dict:
+    """Sample account text outside the monitored issue, preserving issue attribution."""
     now = datetime.now(timezone.utc)
     targets = {camp.id: camp.content_keywords for camp in session.query(Camp)
                if camp.camp_type in ("patron", "party") and camp.content_keywords}
@@ -137,52 +170,34 @@ def refresh_account_evidence(session, *, account_ids=None, limit=8) -> dict:
     topic_search = "(" + " OR ".join(json.dumps(name, ensure_ascii=False) for name in primary_names) + ")"
 
     if account_ids is None:
-        if limit > 1:
-            cross_issue = _cross_issue_due(session, now, limit // 2)
-            active_issue = _participants_due(session, now, limit, targets)
-            accounts = list({account.id: account for account in cross_issue + active_issue}.values())[:limit]
-        else:
-            accounts = _participants_due(session, now, limit, targets)
+        cross_issue = _cross_issue_due(session, now, limit * 3 // 4) if limit > 1 else []
+        active_issue = _participants_due(session, now, limit, targets)
+        accounts = list({account.id: account for account in cross_issue + active_issue}.values())[:limit]
     else:
         accounts = [account for aid in dict.fromkeys(account_ids)
                     if (account := session.get(Account, aid)) and _eligible_account(account)]
 
-    deadline = monotonic() + 45
-    for account in accounts:
-        if monotonic() >= deadline:
-            break
-        stats["checked"] += 1
-        seen = defaultdict(set)
-        inserted, failures = 0, 0
-        for younger, older in PROFILE_WINDOWS:
-            remaining = deadline - monotonic()
-            if remaining <= 0:
-                failures += 1
+    deadline = monotonic() + budget_seconds
+    workers = 4
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for offset in range(0, len(accounts), workers):
+            if monotonic() >= deadline:
                 break
-            try:
-                response = run_mi_retry(
-                    "Latest Posts", username=account.handle, platforms=[account.platform], size=90, order="DESC",
-                    search=topic_search if younger else None,
-                    process_timeout=min(10, remaining / 3),
-                    date_start=_ms(now - timedelta(days=older)), date_end=_ms(now - timedelta(days=younger)),
-                )
-                if response.get("status") != "Success":
-                    message = str(response.get("message", ""))
-                    failures += int("EMPTY_RESULT_SET" not in message and "DATA_NOT_FOUND" not in message)
-                    continue
-                rows = response.get("data") or []
-                records = (dict(zip(rows[0], row)) for row in rows[1:])
-                inserted += store_account_evidence(session, account, records, targets, seen)
-            except (OSError, subprocess.TimeoutExpired):
-                failures += 1
-        check = session.get(AccountEvidenceCheck, account.id)
-        if check is None:
-            check = AccountEvidenceCheck(account_id=account.id)
-            session.add(check)
-        check.next_check_at = now + timedelta(hours=2 if failures else 72)
-        session.commit()
-        session.info.clear()
-        stats["inserted"] += inserted
-        stats["failed_windows"] += failures
+            batch = accounts[offset:offset + workers]
+            pending = [pool.submit(_fetch_history, account.handle, account.platform, now, topic_search)
+                       for account in batch]
+            for account, future in zip(batch, pending):
+                records, failures = future.result()
+                inserted = store_account_evidence(session, account, records, targets)
+                check = session.get(AccountEvidenceCheck, account.id)
+                if check is None:
+                    check = AccountEvidenceCheck(account_id=account.id)
+                    session.add(check)
+                check.next_check_at = now + timedelta(hours=2 if failures else 72)
+                session.commit()
+                session.info.clear()
+                stats["checked"] += 1
+                stats["inserted"] += inserted
+                stats["failed_windows"] += failures
     logger.info("Account evidence refresh: %s", stats)
     return stats

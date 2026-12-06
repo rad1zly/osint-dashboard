@@ -135,6 +135,7 @@ _ATTRIBUTED_SPEECH = re.compile(
     r"menurut(?!\s+(?:saya|aku|kami|gue|gua|gw|awak)\b)|berkata|bilang|dibilang|menerangkan|"
     r"(?:dengar|mendengar|baca|membaca)\s+bahwa)\b", re.I,
 )
+_NAMED_QUOTE = re.compile(r"(?i:\bkata\s+)[A-Z][a-z]+\s+[A-Z][a-z]+\b")
 _AUTHOR_VOICE_RE = re.compile(
     r"\b(?:saya|aku|kami|gue|gua|gw|awak(?!\s+(?:kapal|pesawat|bus|kereta|kabin|media)\b))\b", re.I,
 )
@@ -275,10 +276,10 @@ def target_stance_evidence(text: str, targets: dict[str, list[str]]) -> dict[str
     for sentence in re.split(r"(?<=[.!?;])|\n+", body):
         writer_established = False
         clean_sentence = LEADING_MENTION_RE.sub("", sentence.lstrip())
-        if _REPORTED_HEADLINE.match(clean_sentence):
+        if _REPORTED_HEADLINE.match(clean_sentence) or clean_sentence.rstrip().endswith("?"):
             continue
         for clause in _CLAUSE_BREAK.split(clean_sentence):
-            if _ATTRIBUTED_SPEECH.search(clause):
+            if _ATTRIBUTED_SPEECH.search(clause) or _NAMED_QUOTE.search(clause):
                 writer_established = False
                 continue
             spans = _target_spans(clause, targets)
@@ -297,6 +298,8 @@ def target_stance_evidence(text: str, targets: dict[str, list[str]]) -> dict[str
             direct_cues = [match for match, _, direct in cues if direct]
             for cue, direction, direct in sorted(cues, key=lambda item: item[0].start()):
                 prefix = clause[:cue.start()]
+                if direct and re.match(r"\s+(?:itu|tersebut)\b", clause[cue.end():], re.I):
+                    continue
                 if _NEGATED_CUE_RE.search(prefix) or _HYPOTHETICAL_PREFIX.search(prefix):
                     continue
                 attribution = _REPORTED_EVALUATION.search(prefix)

@@ -719,6 +719,9 @@ def test_issue_profile_uses_names_without_losing_numeric_id_reference(client):
     ('"Saya mendukung Tokoh Biru," ujar warga. Aku kritik Tokoh Merah.', {"merah": {"menyerang"}}),
     ("Menurut warga, Tokoh Biru layak didukung, tapi aku kritik Tokoh Merah.", {"merah": {"menyerang"}}),
     ("Awak kapal mendukung Tokoh Merah saat audiensi.", {}),
+    ("Setuju gak sama sikap Tokoh Biru ini?", {}),
+    ("Borgol Tokoh Merah kata Tokoh Biru.", {}),
+    ("Apresiasi tersebut disampaikan Tokoh Biru saat rapat.", {}),
     ("Awak mendukung Tokoh Biru jika menurunkan pajak.", {}),
     ("Dukung aksi pemakzulan Tokoh Merah.", {"merah": {"menyerang"}}),
     ("Awak dengar bahwa warga mendukung Tokoh Merah.", {}),
@@ -1075,3 +1078,25 @@ def test_history_topics_discovers_independent_recurrence(client):
         refresh_history_topics(s)
         assert s.query(Issue).filter_by(name=issue.name).count() == 1
         assert all(post.issue_id == issue.id for post in posts)
+
+
+def test_profile_history_retries_failed_filtered_window(monkeypatch):
+    from subprocess import TimeoutExpired
+    from app import account_evidence, collector
+
+    searches = []
+    monkeypatch.setattr(account_evidence, "PROFILE_WINDOWS", ((21, 45),))
+
+    def fetch(*args, **params):
+        searches.append(params["search"])
+        if len(searches) == 1:
+            raise TimeoutExpired("profile query", 15)
+        return {"status": "Success", "data": [["id", "name"], ["post-1", "profile"]]}
+
+    monkeypatch.setattr(collector, "run_mi_retry", fetch)
+    rows, failures = account_evidence._fetch_history(
+        "profile", "twitter", datetime.now(timezone.utc), '"figur"',
+    )
+    assert searches == ['"figur"', None]
+    assert rows == [{"id": "post-1", "name": "profile"}]
+    assert failures == 0
