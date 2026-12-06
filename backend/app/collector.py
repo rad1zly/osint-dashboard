@@ -154,7 +154,8 @@ def upsert_post(session, rec: dict, issue_id: int | None = None, *, record_edges
             account = session.get(Account, existing.account_id)
             if account and not account.display_name:
                 account.display_name = display_name
-        if issue_id is not None and existing.issue_id is None:
+        if issue_id is not None and (existing.issue_id is None or existing.history_topic is not None):
+            existing.history_topic = None
             existing.issue_id = issue_id
             if (existing.raw or {}).get("_account_evidence"):
                 extract_edges(session, existing.account_id, existing.content_text or "", existing.post_type,

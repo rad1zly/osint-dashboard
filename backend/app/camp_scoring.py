@@ -41,6 +41,8 @@ def _compute_camp_scores(session) -> dict:
             if session.get(Account, aid):
                 protected.add(aid)
 
+    from .history_topics import refresh_history_topics
+    history = refresh_history_topics(session)
     classification = run_rag_classification(session, protected_ids=protected)
     assigned_content = classification.get("assigned", 0)
 
@@ -84,6 +86,7 @@ def _compute_camp_scores(session) -> dict:
         return {"assigned": 0, "error": "integrity (skor computed berubah saat commit)"}
     invalidate_cache()
     return {
+        "history_topics": history,
         "assigned": assigned_content,
         "assigned_network": 0,
         "assigned_content": assigned_content,

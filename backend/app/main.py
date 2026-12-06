@@ -1279,7 +1279,16 @@ def retrieved_support(request: Request):
     with get_session() as session:
         require_roles(request, session, VALID_ROLES)
         rows = session.query(RetrievedSupport, Camp.label).join(Camp).all()
-        result = [{"account": row.account_id, "target": label, **row.evidence} for row, label in rows]
+        names = dict(session.query(Issue.id, Issue.name).all())
+        assignments = {(aid, cid): basis for aid, cid, basis in session.query(
+            AccountCamp.account_id, AccountCamp.camp_id, AccountCamp.basis,
+        ).join(RetrievedSupport, (AccountCamp.account_id == RetrievedSupport.account_id)
+               & (AccountCamp.camp_id == RetrievedSupport.camp_id))}
+        result = [{"account": row.account_id, "target": label, **row.evidence,
+                   "assignment_basis": assignments.get((row.account_id, row.camp_id))}
+                  for row, label in rows]
+        for item in result:
+            item["quotes"] = [dict(q, issue_name=names.get(q.get("issue_id"))) for q in item["quotes"]]
         return sorted(result, key=lambda item: (-item["support"], item["account"], item["target"]))
 
 

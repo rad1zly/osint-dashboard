@@ -78,6 +78,7 @@ class Post(Base):
     engagement = Column(Float, default=0)
     sentiment = Column(String, index=True)
     emotion = Column(String)
+    history_topic = Column(JSON(none_as_null=True), nullable=True)
     raw = Column(JSON)  # baris mentah MI utk audit
     collected_at = Column(DateTime, default=utcnow)
 
@@ -137,6 +138,9 @@ def init_db() -> None:
             conn.execute(text("ALTER TABLE stance_overrides ADD COLUMN source_doc VARCHAR"))
         if "axis_note" not in cols:
             conn.execute(text("ALTER TABLE stance_overrides ADD COLUMN axis_note VARCHAR"))
+    if "history_topic" not in {c["name"] for c in insp.get_columns("posts")}:
+        with engine.begin() as conn:
+            conn.exec_driver_sql("ALTER TABLE posts ADD COLUMN history_topic JSON")
     camp_cols = {c["name"] for c in insp.get_columns("camps")}
     with engine.begin() as conn:
         if "content_keywords" not in camp_cols:

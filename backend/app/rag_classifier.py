@@ -310,7 +310,7 @@ def run_rag_classification(
         seen_support: dict[str, set[str]] = defaultdict(set)
 
         seen = set()
-        for text, ptype, created_at, kind, url, issue_id in plist:
+        for text, ptype, created_at, kind, url, issue_id, topic_match in plist:
             if kind not in ("original", "reply") or not has_author_voice(text):
                 continue
             fingerprint = evidence_fingerprint(text)
@@ -342,11 +342,15 @@ def run_rag_classification(
                         continue
                     seen_support[cid].add(signature)
                     sim, terms = evidence[cid]
+                    scoped_id = issue_id
+                    if topic_match and not set(topic_match["terms"]).intersection(evidence_fingerprint(quote).split()):
+                        scoped_id = None
                     sup_posts[cid].append({
                         "text": quote[:240] + ("…" if len(quote) > 240 else ""),
                         "url": url,
                         "date": created_at.isoformat() if created_at else None,
-                        "issue_id": issue_id,
+                        "issue_id": scoped_id,
+                        "topic_terms": topic_match["terms"] if topic_match and scoped_id else [],
                         "sim": sim,
                     })
                     if created_at:
@@ -421,8 +425,8 @@ def run_rag_classification(
 
     cur_aid: str | None = None
     cur_posts: list[tuple] = []
-    for aid, text, ptype, created_at, kind, url, issue_id in session.query(
-        Post.account_id, Post.content_text, Post.post_type, Post.created_at, post_kind_expression(), Post.url, Post.issue_id,
+    for aid, text, ptype, created_at, kind, url, issue_id, topic_match in session.query(
+        Post.account_id, Post.content_text, Post.post_type, Post.created_at, post_kind_expression(), Post.url, Post.issue_id, Post.history_topic,
     ).filter(
         Post.content_text.isnot(None), Post.content_text != ""
     ).order_by(Post.account_id, Post.issue_id.is_(None), Post.id).yield_per(1000):
@@ -432,9 +436,9 @@ def run_rag_classification(
             if cur_aid and cur_posts:
                 _process_account(cur_aid, cur_posts)
             cur_aid = aid
-            cur_posts = [(text, ptype, created_at, kind, url, issue_id)]
+            cur_posts = [(text, ptype, created_at, kind, url, issue_id, topic_match)]
         else:
-            cur_posts.append((text, ptype, created_at, kind, url, issue_id))
+            cur_posts.append((text, ptype, created_at, kind, url, issue_id, topic_match))
     if cur_aid and cur_posts:
         _process_account(cur_aid, cur_posts)
 

@@ -1029,3 +1029,22 @@ def test_issue_stance_seed_does_not_override_cross_issue_content(client):
     cross_issue = client.get("/api/actor_map", params={"q": "scoped-stance-seed-test"}).json()["actors"][0]
     assert (cross_issue["stance_pole"], cross_issue["stance_basis"], cross_issue["camp"]) == ("oposisi", "content", None)
 
+
+
+def test_history_topics_match_context_and_refresh(client):
+    from app.history_topics import refresh_history_topics
+    aid = "topic-context-fixture|twitter"
+    with get_session() as s:
+        issue = Issue(name="Pengelolaan rawa gambut", query='"gambut" AND ("rawa" OR "restorasi")')
+        s.add_all([issue, Account(id=aid, handle="topic-context-fixture", platform="twitter")])
+        post = Post(id="ctx-match", account_id=aid, content_text="Pemulihan rawa dan gambut sedang berjalan")
+        unrelated = Post(id="ctx-other", account_id=aid, content_text="Gambut saja")
+        s.add_all([post, unrelated])
+        s.flush()
+        refresh_history_topics(s)
+        assert post.issue_id == issue.id and unrelated.issue_id is None
+        assert post.history_topic["terms"] == ["gambut", "rawa"]
+        post.content_text = "Kalimat lain"
+        s.flush()
+        refresh_history_topics(s)
+        assert post.issue_id is None and post.history_topic is None

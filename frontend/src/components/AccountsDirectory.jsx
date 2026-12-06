@@ -601,8 +601,9 @@ export default function AccountsDirectory({
               <summary>Bukti dukungan berulang di seluruh rekaman · {new Set(retrieved.map(r => r.account)).size} akun</summary>
               {retrieved.map(r => <div key={r.account + r.target}>
                 <strong>{r.account.split('|')[0]} · {targetName(r.target)}</strong>
+                <p>{r.assignment_basis === 'computed' ? 'Indikasi afiliasi otomatis' : r.assignment_basis ? 'Afiliasi tercatat' : 'Bukti afiliasi belum cukup'}</p>
                 <p>{r.support} unggahan mendukung · {r.criticism} mengkritik · {r.mixed} campuran · {r.issues} isu terhubung ke bukti dukungan</p>
-                {r.quotes.map(q => <p key={q.text}>“{q.text}” {q.url && /^https?:\/\//i.test(q.url) &&
+                {r.quotes.map(q => <p key={q.text}><b>{q.issue_name || 'Isu belum terhubung'}</b> · “{q.text}” {q.url && /^https?:\/\//i.test(q.url) &&
                   <a href={q.url} target="_blank" rel="noopener noreferrer">Buka unggahan ↗</a>}</p>)}
               </div>)}
             </details>)}
