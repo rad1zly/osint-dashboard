@@ -125,36 +125,47 @@ def store_account_evidence(session, account, records, targets, seen=None) -> int
     return inserted
 
 
-def _fetch_history(handle, platform, now, topic_search):
+def _request_history_window(handle, platform, now, younger, older, search=None, size=90):
     from .collector import _ms, run_mi_retry
 
+    try:
+        response = run_mi_retry(
+            "Latest Posts", username=handle, platforms=[platform], size=size, order="DESC",
+            search=search, process_timeout=15,
+            date_start=_ms(now - timedelta(days=older)), date_end=_ms(now - timedelta(days=younger)),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if response.get("status") == "Success":
+        rows = response.get("data") or []
+        return [dict(zip(rows[0], row)) for row in rows[1:]]
+    message = str(response.get("message", ""))
+    if "EMPTY_RESULT_SET" in message or "DATA_NOT_FOUND" in message:
+        return []
+    return None
+
+
+def _fetch_history(handle, platform, now, topic_search):
     records = []
     failures = 0
     for younger, older in PROFILE_WINDOWS:
-        # A slow or rejected filtered query gets one retry for the same date range.
         search = topic_search if younger else None
-        for attempt in range(2):
-            try:
-                response = run_mi_retry(
-                    "Latest Posts", username=handle, platforms=[platform], size=90, order="DESC",
-                    search=search if attempt == 0 else None, process_timeout=15,
-                    date_start=_ms(now - timedelta(days=older)), date_end=_ms(now - timedelta(days=younger)),
-                )
-            except (OSError, subprocess.TimeoutExpired):
-                logger.debug("History request failed for %s|%s", handle, platform, exc_info=True)
-                continue
-            if response.get("status") == "Success":
-                rows = response.get("data") or []
-                records.extend(dict(zip(rows[0], row)) for row in rows[1:])
-                break
-            message = str(response.get("message", ""))
-            if "EMPTY_RESULT_SET" in message or "DATA_NOT_FOUND" in message:
-                if search and attempt == 0:
-                    continue
-                break
-        else:
-            failures += 1
-            logger.warning("History window failed for %s|%s (%s–%s days)", handle, platform, younger, older)
+        rows = _request_history_window(handle, platform, now, younger, older, search)
+        if rows is None or (search and not rows):
+            rows = _request_history_window(handle, platform, now, younger, older)
+        if rows is not None:
+            records.extend(rows)
+            continue
+
+        # Recover the readable part of a range when the provider times out on the full window.
+        for start in range(younger, older, 7):
+            end = min(start + 7, older)
+            rows = _request_history_window(handle, platform, now, start, end, size=50)
+            if rows is None:
+                failures += 1
+                logger.warning("History window failed for %s|%s (%s–%s days)", handle, platform, start, end)
+            else:
+                records.extend(rows)
     return records, failures
 
 
