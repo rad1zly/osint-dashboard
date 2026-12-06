@@ -1,5 +1,5 @@
 """Collect bounded, attributable text evidence for active issue participants."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
@@ -11,7 +11,7 @@ from time import monotonic
 from sqlalchemy import func
 
 from .bot_filter import is_non_political_bot
-from .context_matcher import evidence_fingerprint, has_author_voice, target_stance_evidence
+from .context_matcher import evidence_fingerprint, has_author_voice, match_keywords_in_text, target_stance_evidence
 from .issue_participants import ORIGINAL_TYPES, post_kind_expression
 from .models import Account, AccountCamp, AccountEvidenceCheck, Camp, Issue, Post
 from .rag_classifier import is_news_media_account
@@ -19,7 +19,8 @@ from .rag_classifier import is_news_media_account
 
 logger = logging.getLogger(__name__)
 PROFILE_PLATFORMS = ("twitter", "tiktok", "instagram", "facebook", "youtube", "threads")
-PROFILE_WINDOWS = ((0, 21), (21, 45), (45, 75))
+PROFILE_WINDOWS = ((0, 21), (21, 45), (45, 75), (75, 110), (110, 145), (145, 180))
+CONTEXT_POST_LIMIT = 12
 
 
 def _eligible_account(account: Account) -> bool:
@@ -95,42 +96,71 @@ def _cross_issue_due(session, now, limit):
     return picked
 
 
-def store_account_evidence(session, account, records, targets, seen=None) -> int:
+def store_account_evidence(session, account, records, targets, seen=None, *, audit=None, include_context=False) -> int:
     from .collector import upsert_post
 
     if seen is None:
         seen = defaultdict(set)
+    audit = audit if audit is not None else Counter()
+    context_remaining = 0
+    context_seen = set()
+    aliases = list(dict.fromkeys(alias for names in targets.values() for alias in names))
+    if include_context:
+        saved = session.query(Post.content_text).filter(
+            Post.account_id == account.id, Post.raw["_history_context"].as_boolean().is_(True),
+        ).all()
+        context_remaining = max(0, CONTEXT_POST_LIMIT - len(saved))
+        context_seen = {evidence_fingerprint(body or "") for (body,) in saved}
+
     inserted = 0
+    seen_ids = set()
     for record in records:
+        audit["received"] += 1
+        pid = record.get("id")
         if (str(record.get("name") or "").casefold() != account.handle.casefold()
-                or record.get("platform") != account.platform):
+                or record.get("platform") != account.platform or not pid):
+            audit["identity_or_id"] += 1
             continue
-        if not record.get("id") or session.get(Post, str(record["id"])) is not None:
+        pid = str(pid)
+        if pid in seen_ids or session.get(Post, pid) is not None:
+            audit["duplicate"] += 1
             continue
+        seen_ids.add(pid)
         kind = str(record.get("type") or "").strip().lower()
         body = record.get("contentText") or ""
         if (kind not in (*ORIGINAL_TYPES, "reply", "comment") or not record.get("url")
-                or not has_author_voice(body)):
+                or not body or re.match(r"^\s*RT\s+@", body, re.I)):
+            audit["non_authored_or_no_source"] += 1
             continue
-        evidence = target_stance_evidence(body, targets)
+        evidence = target_stance_evidence(body, targets) if has_author_voice(body) else {}
         fresh = False
         for target, directions in evidence.items():
             fingerprint = tuple(sorted((d, evidence_fingerprint(q)) for d, q in directions.items()))
             if fingerprint not in seen[target]:
                 seen[target].add(fingerprint)
                 fresh = True
-        if fresh:
-            inserted += upsert_post(session, {**record, "name": account.handle, "_account_evidence": True},
-                                    record_edges=False)
+        if not fresh:
+            fingerprint = evidence_fingerprint(body)
+            if (evidence or not context_remaining or fingerprint in context_seen
+                    or not match_keywords_in_text(body, aliases)):
+                audit["insufficient_or_repeated"] += 1
+                continue
+            context_seen.add(fingerprint)
+            context_remaining -= 1
+            audit["context_saved"] += 1
+        else:
+            audit["stance_saved"] += 1
+        inserted += upsert_post(session, {**record, "name": account.handle, "_account_evidence": True,
+                                         "_history_context": not fresh}, record_edges=False)
     return inserted
 
 
-def _request_history_window(handle, platform, now, younger, older, search=None, size=90):
+def _request_history_window(handle, platform, now, younger, older, search=None, size=90, page=1):
     from .collector import _ms, run_mi_retry
 
     try:
         response = run_mi_retry(
-            "Latest Posts", username=handle, platforms=[platform], size=size, order="DESC",
+            "Latest Posts", username=handle, platforms=[platform], size=size, page=page, order="DESC",
             search=search, process_timeout=15,
             date_start=_ms(now - timedelta(days=older)), date_end=_ms(now - timedelta(days=younger)),
         )
@@ -145,16 +175,25 @@ def _request_history_window(handle, platform, now, younger, older, search=None, 
     return None
 
 
-def _fetch_history(handle, platform, now, topic_search):
+def _fetch_history(handle, platform, now, topic_search, pages=1):
     records = []
     failures = 0
     for younger, older in PROFILE_WINDOWS:
         search = topic_search if younger else None
         rows = _request_history_window(handle, platform, now, younger, older, search)
         if rows is None or (search and not rows):
+            search = None
             rows = _request_history_window(handle, platform, now, younger, older)
         if rows is not None:
             records.extend(rows)
+            for page in range(2, pages + 1):
+                if len(rows) < 90:
+                    break
+                rows = _request_history_window(handle, platform, now, younger, older, search, page=page)
+                if rows is None:
+                    failures += 1
+                    break
+                records.extend(rows)
             continue
 
         # Recover the readable part of a range when the provider times out on the full window.
@@ -169,7 +208,7 @@ def _fetch_history(handle, platform, now, topic_search):
     return records, failures
 
 
-def refresh_account_evidence(session, *, account_ids=None, limit=16, budget_seconds=100) -> dict:
+def refresh_account_evidence(session, *, account_ids=None, limit=20, budget_seconds=120, pages=1, audit=None) -> dict:
     """Sample account text outside the monitored issue, preserving issue attribution."""
     now = datetime.now(timezone.utc)
     targets = {camp.id: camp.content_keywords for camp in session.query(Camp)
@@ -177,7 +216,7 @@ def refresh_account_evidence(session, *, account_ids=None, limit=16, budget_seco
     stats = {"checked": 0, "inserted": 0, "failed_windows": 0}
     if not targets or limit <= 0:
         return stats
-    primary_names = list(dict.fromkeys(aliases[0] for aliases in targets.values() if aliases[0]))
+    primary_names = list(dict.fromkeys(alias for aliases in targets.values() for alias in aliases[:2] if alias))
     topic_search = "(" + " OR ".join(json.dumps(name, ensure_ascii=False) for name in primary_names) + ")"
 
     if account_ids is None:
@@ -188,6 +227,7 @@ def refresh_account_evidence(session, *, account_ids=None, limit=16, budget_seco
         accounts = [account for aid in dict.fromkeys(account_ids)
                     if (account := session.get(Account, aid)) and _eligible_account(account)]
 
+    ingest_audit = audit if audit is not None else Counter()
     deadline = monotonic() + budget_seconds
     workers = 4
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -195,11 +235,11 @@ def refresh_account_evidence(session, *, account_ids=None, limit=16, budget_seco
             if monotonic() >= deadline:
                 break
             batch = accounts[offset:offset + workers]
-            pending = [pool.submit(_fetch_history, account.handle, account.platform, now, topic_search)
+            pending = [pool.submit(_fetch_history, account.handle, account.platform, now, topic_search, pages)
                        for account in batch]
             for account, future in zip(batch, pending):
                 records, failures = future.result()
-                inserted = store_account_evidence(session, account, records, targets)
+                inserted = store_account_evidence(session, account, records, targets, audit=ingest_audit, include_context=True)
                 check = session.get(AccountEvidenceCheck, account.id)
                 if check is None:
                     check = AccountEvidenceCheck(account_id=account.id)
@@ -210,5 +250,5 @@ def refresh_account_evidence(session, *, account_ids=None, limit=16, budget_seco
                 stats["checked"] += 1
                 stats["inserted"] += inserted
                 stats["failed_windows"] += failures
-    logger.info("Account evidence refresh: %s", stats)
+    logger.info("Account evidence refresh: %s, ingestion: %s", stats, dict(ingest_audit))
     return stats

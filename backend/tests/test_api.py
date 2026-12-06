@@ -1102,3 +1102,23 @@ def test_profile_history_retries_failed_filtered_window(monkeypatch):
     assert searches == ['"figur"', None]
     assert rows == [{"id": "post-1", "name": "profile"}]
     assert failures == 0
+
+
+def test_history_fetch_paginates_full_windows(monkeypatch):
+    from app import account_evidence, collector
+
+    requested = []
+    monkeypatch.setattr(account_evidence, "PROFILE_WINDOWS", ((75, 110),))
+
+    def fetch(*args, **params):
+        page = params["page"]
+        requested.append(page)
+        count = 90 if page == 1 else 2
+        return {"status": "Success", "data": [["id"], *[[f"{page}-{i}"] for i in range(count)]]}
+
+    monkeypatch.setattr(collector, "run_mi_retry", fetch)
+    rows, failures = account_evidence._fetch_history(
+        "profile", "twitter", datetime.now(timezone.utc), '"figur"', pages=3,
+    )
+    assert requested == [1, 2]
+    assert len(rows) == 92 and failures == 0
