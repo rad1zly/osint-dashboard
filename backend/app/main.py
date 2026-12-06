@@ -9,6 +9,7 @@ import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
@@ -40,10 +41,12 @@ def _startup_init_db():
     # API juga harus memastikan schema terbaru (tabel/kolom baru) ada —
     # sebelumnya hanya collector yang init_db, tabel baru bikin API 500 "no such table".
     from .models import init_db
+    from .camp_scoring import discard_legacy_network_assignments
     init_db()
     s = get_session()
     try:
         seed_default_users(s)
+        discard_legacy_network_assignments(s)
     finally:
         s.close()
 
@@ -391,6 +394,7 @@ def topics_list(include_engagement: bool = False):
         for issue, count, reference, *recent in rows:
             item = {"id": issue.id, "name": issue.name, "query": issue.query,
                     "stance_target": issue.stance_target, "active": bool(issue.active),
+                    "category": issue.category,
                     "posts_collected": count}
             if include_engagement:
                 item["engagement_24h"] = recent[0]
@@ -407,6 +411,7 @@ class TopicIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     query: str = Field(min_length=3, description="keyword boolean utk MI API, cth: '\"Komdigi\" AND \"blokir\"'")
     stance_target: str = "Pemerintah"
+    category: Literal["political", "general"] | None = None
     active: bool = True
 
 
@@ -419,12 +424,12 @@ def topics_create(request: Request, body: TopicIn):
         if session.query(Issue).filter_by(name=body.name).one_or_none():
             raise HTTPException(409, f"topik '{body.name}' sudah ada")
         iss = Issue(name=body.name, query=body.query,
-                    stance_target=body.stance_target, active=int(body.active))
+                    stance_target=body.stance_target, active=int(body.active), category=body.category)
         session.add(iss)
         session.commit()
         bust_cache()
         return {"id": iss.id, "name": iss.name, "query": iss.query,
-                "stance_target": iss.stance_target, "active": bool(iss.active)}
+                "stance_target": iss.stance_target, "active": bool(iss.active), "category": iss.category}
     finally:
         session.close()
 
@@ -437,16 +442,18 @@ def topics_update(topic_id: int, request: Request, body: TopicIn):
         require_roles(request, session, ("superadmin", "admin"))
         iss = session.get(Issue, topic_id)
         if iss is None:
-            raise HTTPException(404, f"topik tidak ditemukan: {id}")
+            raise HTTPException(404, f"topik tidak ditemukan: {topic_id}")
         dup = session.query(Issue).filter(Issue.name == body.name, Issue.id != topic_id).one_or_none()
         if dup:
             raise HTTPException(409, f"topik '{body.name}' sudah ada")
         iss.name, iss.query = body.name, body.query
         iss.stance_target, iss.active = body.stance_target, int(body.active)
+        if "category" in body.model_fields_set:
+            iss.category = body.category
         session.commit()
         bust_cache()
         return {"id": iss.id, "name": iss.name, "query": iss.query,
-                "stance_target": iss.stance_target, "active": bool(iss.active)}
+                "stance_target": iss.stance_target, "active": bool(iss.active), "category": iss.category}
     finally:
         session.close()
 
@@ -579,6 +586,7 @@ def buzzer_map(limit: int = Query(10, ge=1, le=100), offset: int = Query(0, ge=0
 
 @app.get("/api/actor_map")
 def actor_map_ep(
+    request: Request,
     role: str = Query("all", pattern="^(all|originator|creator|amplifier)$"),
     pole: str = Query("all", pattern="^(all|oposisi|pro_pemerintah|antar_faksi|belum_terarah)$"),
     camp: str = Query("all"),
@@ -591,6 +599,8 @@ def actor_map_ep(
 ):
     """Peta komprehensif aktor pengangkat isu politik, posisi oposisi/pro-pemerintah, serta pihak yang didukung & diserang."""
     from .actor_map import query_actor_map
+    with get_session() as session:
+        require_roles(request, session, VALID_ROLES)
     return query_actor_map(
         role=role, pole=pole, camp=camp, relation=relation,
         issue=issue, platform=platform, q=q, limit=limit, offset=offset,
@@ -1131,13 +1141,18 @@ def account_posts(
         # Fallback: jika mode global (issue=None) dan post langsung 0, rekonstruksi twit viral yang di-RT akun lain (`RT @handle: ...`)
         if issue is None and total == 0 and acc.handle and (acc.platform or "").lower() == "twitter":
             import re as _re
-            prefix = f"RT @{acc.handle}:"
+            prefix = f"rt @{acc.handle.casefold()}:"
+            rt_prefix = _re.compile(r"^\s*RT\s+@([\w.]+):\s*", _re.I)
             rt_rows = session.query(
                 Post.content_text, Post.created_at, Post.sentiment, Post.issue_id, Post.url,
-            ).filter(Post.content_text.ilike(f"{prefix}%")).limit(600).all()
+            ).filter(func.lower(func.ltrim(Post.content_text)).startswith(prefix, autoescape=True),
+                     post_kind_expression() == "repost").order_by(Post.created_at.desc(), Post.id).limit(600).all()
             grouped_rt: dict[str, dict] = {}
             for r_txt, r_dt, r_sent, r_iid, r_url in rt_rows:
-                body = _re.sub(r"^\s*RT\s+@[\w.]+:\s*", "", r_txt or "", flags=_re.I).strip()
+                source = rt_prefix.match(r_txt or "")
+                if not source or source.group(1).casefold() != acc.handle.casefold():
+                    continue
+                body = r_txt[source.end():].strip()
                 if not body:
                     continue
                 sig = body[:120].lower()
@@ -1151,24 +1166,25 @@ def account_posts(
             for idx, info in enumerate(sorted(grouped_rt.values(), key=lambda x: -x["count"])):
                 total += 1
                 matched_camps, reply_targets = analyze_post_camps(
-                    info["body"], info["sentiment"], "tweet", camps, handle_camp_map
+                    info["body"], info["sentiment"], "retweet", camps, handle_camp_map
                 )
                 if matched_camps:
                     matched_total += 1
                 iss_name = issues_by_id.get(info["issue_id"]) if info["issue_id"] else None
                 if iss_name:
                     by_issue[iss_name] += 1
-                if sentiment and (info["sentiment"] or "").lower() != sentiment.lower():
+                if kind or (sentiment and (info["sentiment"] or "").lower() != sentiment.lower()):
                     continue
                 if camp_only and not matched_camps:
                     continue
+                position = total_filtered
                 total_filtered += 1
-                if len(annotated) < limit:
+                if position >= offset and len(annotated) < limit:
                     annotated.append({
                         "id": f"viral-rt-{idx}",
                         "content_text": info["body"],
                         "post_type": "viral_origin",
-                        "kind": "original",
+                        "kind": "reconstructed",
                         "reply_targets": reply_targets,
                         "platform": acc.platform,
                         "url": info["url"],
@@ -1272,6 +1288,8 @@ def recompute_camps_ep(request: Request):
 
 @app.get("/api/accounts/{account_id}/dossier")
 def dossier(request: Request, account_id: str, days: int = 30, issue: str | None = None):
+    from .issue_participants import account_issue_activity
+
     since = datetime.now(timezone.utc) - timedelta(days=days)
     session = get_session()
     try:
@@ -1300,8 +1318,8 @@ def dossier(request: Request, account_id: str, days: int = 30, issue: str | None
             elif ov.issue_id is None:
                 ov_global = ov_global or ov
         if not scoped and ov_issue is None and ovs:
-            scoped = [o for o in ovs if o.issue_id is not None]
-            ov_issue = max(scoped or ovs, key=lambda o: o.updated_at or datetime.min.replace(tzinfo=timezone.utc))
+            issue_overrides = [o for o in ovs if o.issue_id is not None]
+            ov_issue = max(issue_overrides or ovs, key=lambda o: o.updated_at or datetime.min.replace(tzinfo=timezone.utc))
         ov = ov_issue or ov_global
         stance_source = f"{ov.source_doc or 'baseline'} · \"{ov.source_quote}\"" if ov and ov.source_quote else None
         stance_note = ov.axis_note if ov else None
@@ -1363,6 +1381,7 @@ def dossier(request: Request, account_id: str, days: int = 30, issue: str | None
             "reported_profile": ({"data": reported.data, "source": reported.source,
                                   "basis": reported.basis} if reported else None),
             "issues": sorted(issue_ids),
+            "issue_activity": account_issue_activity(session, account_id),
             "first_seen": stats["first_post"] if scoped else acc.first_seen,
             "last_seen": stats["last_post"] if scoped else acc.last_seen,
         }

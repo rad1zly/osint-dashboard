@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import AccountIssueHistory from './AccountIssueHistory.jsx';
 import { stanceColor, platformShort } from './GraphView.jsx';
 import { MOCK_ACCOUNTS, MOCK_CAMPS } from '../mockAccounts.js';
 import { CAMP_CATEGORIES, campColor, formatCampLabel, getCampCategory } from '../utils/campLabel.js';
@@ -147,6 +148,7 @@ export default function AccountsDirectory({
   const [error, setError] = useState(null);
 
   const [selectedId, setSelectedId] = useState(initialAccountId || null);
+  const [issueFocus, setIssueFocus] = useState(null);
   const [detailTab, setDetailTab] = useState('posts');
   const [postFilter, setPostFilter] = useState(initialPostFilter || 'all');
   const [kindFilter, setKindFilter] = useState('');
@@ -227,7 +229,8 @@ export default function AccountsDirectory({
             first_seen: null,
             last_seen: null,
             camp: a.camp || null,
-            camps: (a.supports || []).map((s) => ({ camp: s.camp, score: s.score ?? 0.8, basis: s.basis || 'content', evidence: [] })),
+            camps: a.assignments || [],
+            issue_activity: a.issue_activity,
             stance_pole: a.stance_pole,
             roles: {
               engagement: idx + 1,
@@ -298,14 +301,15 @@ export default function AccountsDirectory({
       params.set('signal_offset', String(signalOffset));
     }
     if (!includeUnnamed) params.set('named_only', '1');
-    if (initialAccountId && initialIssue === issue) params.set('focus', initialAccountId);
+    const focus = issueFocus?.issue === issue ? issueFocus.account : initialIssue === issue ? initialAccountId : null;
+    if (focus) params.set('focus', focus);
     fetch(`/api/issue_participants?${params}`)
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((data) => { if (!cancelled) setResult(data); })
       .catch((e) => { if (!cancelled) setError(String(e)); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [dataSource, issue, isGlobalIssue, issueReady, initialAccountId, initialIssue, reloadTick, amplifierOffset, amplifierKind, includeUnnamed, hideMedia, showContentSignals, signalOffset, search, platformFilter]);
+  }, [dataSource, issue, isGlobalIssue, issueReady, initialAccountId, initialIssue, issueFocus, reloadTick, amplifierOffset, amplifierKind, includeUnnamed, hideMedia, showContentSignals, signalOffset, search, platformFilter]);
 
   const mockResult = useMemo(() => {
     if (dataSource === 'live') return null;
@@ -586,6 +590,7 @@ export default function AccountsDirectory({
             value={issue}
             onChange={(e) => {
               setIssue(e.target.value);
+              setIssueFocus(null);
               setSelectedId(null);
               setAmplifierOffset(0);
               setSignalOffset(0);
@@ -866,6 +871,19 @@ export default function AccountsDirectory({
                     <span>Engagement pada isu</span>
                   </div>
                 </div>
+                {(selectedAccount.issue_activity || dossierData?.issue_activity)?.length > 0 && <section className="dossier-card">
+                  <AccountIssueHistory
+                    issues={selectedAccount.issue_activity || dossierData?.issue_activity}
+                    onOpen={(name) => {
+                      setIssueFocus({ issue: name, account: selectedAccount.id });
+                      setSelectedId(selectedAccount.id);
+                      setIssue(name);
+                      setRole('all');
+                      setPostFilter('all');
+                      setKindFilter('');
+                    }}
+                  />
+                </section>}
                 <section className="dossier-card">
                   <h4>Peran penyebaran · {activityLabel(selectedAccount.activity)}</h4>
                   <p className="muted small">Tipe unggahan mengikuti metadata platform dan penanda repost pada teks. Waktu terpantau mengikuti rekaman dashboard.</p>
@@ -1126,7 +1144,7 @@ export default function AccountsDirectory({
                             <div className="post-track-meta">
                               <span className="num small muted">{fmtDate(p.created_at)}</span>
                               <span className="chip-mini">{platformShort(p.platform)}</span>
-                              <span className="chip-mini">{POST_KIND_LABELS[p.kind]}</span>
+                              <span className="chip-mini">{p.kind === 'reconstructed' ? 'Rekonstruksi dari repost' : POST_KIND_LABELS[p.kind]}</span>
                               {p.rt_captured > 0 && (
                                 <span className="status-pill on">🔥 Sumber Viral · Di-RT {p.rt_captured}×</span>
                               )}

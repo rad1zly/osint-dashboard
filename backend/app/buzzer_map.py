@@ -70,10 +70,10 @@ def _buzzer_snapshot():
         from .actor_map import is_political_issue
         all_issue_objs = session.query(Issue).all()
         issues = {i.id: i.name for i in all_issue_objs}
-        pol_issue_ids = {i.id for i in all_issue_objs if is_political_issue(i.name, i.query)}
+        pol_issue_ids = {i.id for i in all_issue_objs if is_political_issue(i.name, i.query, i.category)}
         issue_counts = session.query(
             Post.account_id, func.count(func.distinct(Post.issue_id)).label("count"),
-        ).filter(Post.issue_id.in_(pol_issue_ids) if pol_issue_ids else Post.issue_id.isnot(None)).group_by(Post.account_id).subquery()
+        ).filter(Post.issue_id.in_(pol_issue_ids)).group_by(Post.account_id).subquery()
         issues_count = Counter()
         cross_issue_accounts = {}
         for aid, n, handle, display_name, tier in session.query(
@@ -99,7 +99,7 @@ def _buzzer_snapshot():
             acs = camps_by_acc.get(aid) or []
             return min(acs, key=lambda a: (rank.get(a.basis, 3), -(a.score or 0), a.camp_id)) if acs else None
 
-        all_ids = set(G.nodes) | set(issues_count)
+        all_ids = set(G.nodes) | {aid for (aid,) in session.query(Post.account_id).distinct() if aid}
         ordered_ids = sorted(all_ids, key=lambda aid: (-issues_count[aid], -degree[aid], aid))
 
         def account_stats(aid: str) -> dict:

@@ -28,6 +28,21 @@ def post_kind_expression():
     )
 
 
+def account_issue_activity(session, account_id: str) -> list[dict]:
+    kind = post_kind_expression()
+    by_issue = defaultdict(Counter)
+    for name, post_kind, count in session.query(Issue.name, kind, func.count(Post.id)).join(
+        Post, Post.issue_id == Issue.id,
+    ).filter(Post.account_id == account_id).group_by(Issue.name, kind):
+        by_issue[name][post_kind] = count
+    for (name,) in session.query(Issue.name).join(Interaction, Interaction.issue_id == Issue.id).filter(
+        Interaction.target_account_id == account_id, Interaction.type.in_(("rt", "mention", "reply")),
+    ).distinct():
+        by_issue.setdefault(name, Counter())
+    ordered = sorted(by_issue.items(), key=lambda item: (-item[1]["original"], -sum(item[1].values()), item[0].casefold()))
+    return [{"name": name, "activity": dict(counts), "network_only": not counts} for name, counts in ordered]
+
+
 def issue_participants(
     session, issue: Issue, limit: int, focus: str | None,
     amplifier_offset: int = 0, amplifier_kind: str | None = None, named_only: bool = False,

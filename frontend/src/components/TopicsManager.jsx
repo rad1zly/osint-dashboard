@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 
-const EMPTY_FORM = { name: '', query: '', stance_target: 'Pemerintah', active: true };
+const EMPTY_FORM = { name: '', query: '', stance_target: 'Pemerintah', category: '', active: true };
 
 export default function TopicsManager({ dataSource, onSwitchToLive }) {
   const [topics, setTopics] = useState(null);
@@ -53,6 +53,7 @@ export default function TopicsManager({ dataSource, onSwitchToLive }) {
         name: form.name.trim(),
         query: form.query.trim(),
         stance_target: form.stance_target.trim() || 'Pemerintah',
+        category: form.category || null,
         active: form.active,
       };
       if (editingId != null) {
@@ -98,7 +99,7 @@ export default function TopicsManager({ dataSource, onSwitchToLive }) {
 
   function startEdit(t) {
     setEditingId(t.id);
-    setForm({ name: t.name, query: t.query, stance_target: t.stance_target || 'Pemerintah', active: t.active });
+    setForm({ name: t.name, query: t.query, stance_target: t.stance_target || 'Pemerintah', category: t.category || '', active: t.active });
     setStatus(null);
   }
 
@@ -173,6 +174,14 @@ export default function TopicsManager({ dataSource, onSwitchToLive }) {
                 />
               </label>
             </div>
+            <label>
+              Kategori isu
+              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} disabled={busy}>
+                <option value="">Otomatis dari judul dan kata kunci</option>
+                <option value="political">Politik dan pemerintahan</option>
+                <option value="general">Isu umum</option>
+              </select>
+            </label>
             <label>
               Keyword boolean (untuk MI API)
               <input

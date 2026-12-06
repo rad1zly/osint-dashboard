@@ -8,30 +8,33 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import re
+from threading import Lock
 import time
 
 from sqlalchemy import func
 
 from .account_identity import account_identity
 from .bot_filter import extract_handle, is_non_political_bot
-from .context_matcher import clean_post_text, target_stance_evidence
+from .context_matcher import clean_post_text, evidence_fingerprint, has_author_voice, target_stance_evidence
+from .issue_participants import post_kind_expression
 from .models import Account, AccountCamp, Camp, Interaction, Issue, Post, StanceOverride, get_session
 from .rag_classifier import is_news_media_account
 
 _ACTOR_MAP_CACHE: dict[str, tuple[float, dict]] = {}
+_ACTOR_MAP_LOCK = Lock()
 CACHE_TTL_S = 300
 
 NON_POLITICAL_ISSUE_RE = re.compile(
-    r"(?:\bbadak\s+jawa\b|\bkasis?\s+ispa\b|\bkekeringan\b|\bkarhutla\b|\bhektar\s+kebakaran\b|"
+    r"(?:\bbadak\s+jawa\b|\bkasus\s+ispa\b|\bkekeringan\b|\bkarhutla\b|\bhektar\s+kebakaran\b|"
     r"\bkabut\s+asap\b|\blongsor\b|\bbanjir\b|\bgta\s*6\b|\bliburan\b|\bxxi\b|\byamaha\b|"
     r"\bweling\b|\bkecelakaan\b|\bkapal\b)",
     re.I,
 )
-POLITICAL_OVERRIDE_RE = re.compile(
+POLITICAL_ISSUE_RE = re.compile(
     r"(?:\bpresiden\b|\bprabowo\b|\bgibran\b|\bjokowi\b|\bdpr\b|\bkpk\b|\bkapolri\b|\bmbg\b|"
     r"\bkomdigi\b|\bdasco\b|\bdemo\b|\bunjuk\s+rasa\b|\bmakar\b|\bsadap\b|\bruu\b|\buu\b|"
     r"\btarif\b|\bpp\s+tunas\b|\bburuh\b|\bmay\s+day\b|\bdensus\b|\bpapua\b|\baceh\b|"
-    r"\bsubsidi\b|\bbsu\b|\bmenteri\b|\bpemerintah\b)",
+    r"\bsubsidi\b|\bbsu\b|\bmenteri\b|\bpemerintah\b|\bkebijakan\b|\bpartai\b|\bpemilu\b|\bbssn\b)",
     re.I,
 )
 
@@ -61,55 +64,6 @@ KNOWN_CAMP_HANDLES: dict[str, tuple[str, str]] = {
     "safenetvoice": ("ngo_ham", "oposisi"),
 }
 
-# Social-media vernacular patterns (colloquial Indonesian political discourse)
-ANTI_GOV_STRONG_RE = re.compile(
-    r"(?:presiden\s+terburuk|(?:goblok|bodoh|tolol)[^.!?\n]{0,40}(?:belain|dukung|pilih)\s+prabowo|"
-    r"ngehate\s+prabowo|prabowo\s+diejek|pemerintah\s+anj\w*|rezim\s+(?:prabowo|zalim|anti\s+kritik|bobrok)|"
-    r"pelacur\s+istana|takedown\s+konten\s+kritik|kerjaanlu\s+apa\s+[\w\s]{0,15}komdigi|"
-    r"seruan\s+aksi|hidup\s+rakyat\s+melawan|peringatan\s+darurat|"
-    r"tidak\s+rela\s+gerakan\s+tiga\s+jari|(?:1312|acab)\b|"
-    r"keracunan\s+mbg|(?:gaji\s+guru|sekolah\s+gratis)[^.!?\n]{0,60}mbg|"
-    r"rupiah\s+has\s+dropped[^.!?\n]{0,50}prabowo|sudah\s+mau\s+19\s*ribu[^.!?\n]{0,40}@?prabowo|"
-    r"dijual\s+cepat\s+asset\s+milik\s+rakyat\s*:\s*gedung\s+dpr|"
-    r"turunkan\s+presiden|prabowo\s+mundur|gibran\s+mundur|makzulkan\s+(?:prabowo|gibran))",
-    re.I,
-)
-
-PRO_PRABOWO_ANTI_SOLO_RE = re.compile(
-    r"(?:geng\s+solo\s+terlibat\s+makar|#gengsoloterlibatmakar|partai\s+sadap\s+indonesia|"
-    r"#karamnyasekocikecilpsi|tembok\s+ratapan\s+solo|operasi\s+pembusukan\s+dasco|"
-    r"semenjak\s+lsp\s+diganti[^.!?\n]{0,60}kabar\s+baik\s+dari\s+pemerintah|"
-    r"makar\s+terhadap\s+(?:pemerintahan\s+)?presiden\s+@?prabowo|"
-    r"skakmat\s+mahasiswa\s+yang\s+demo|jongos\s+mbgwatch|"
-    r"jokowi\s+.?sakit\s+hati.?\s+ke\s+prabowo)",
-    re.I,
-)
-
-PRO_GOV_STRONG_RE = re.compile(
-    r"(?:kabar\s+baik\s+dari\s+pemerintah|sehat\s+selalu\s+(?:pak|bapak|presiden)\s+prabowo|"
-    r"semangat\s+(?:pak|bapak|presiden)\s+prabowo|maju\s+terus\s+(?:pak\s+)?(?:prabowo|gibran)|"
-    r"dukung\s+(?:penuh\s+)?(?:presiden\s+|pak\s+)?prabowo|terima\s+kasih\s+(?:pak\s+|presiden\s+)?prabowo|"
-    r"ekspresi\s+kebahagiaan[^.!?\n]{0,50}#?gibran|mas\s+(?:wapres|gibran|gobran)[^.!?\n]{0,50}#gibranrakabuming|"
-    r"prestasi\s+(?:pemerintahan\s+)?prabowo|kemitraan\s+strategis|berani\s+lawan\s+oligarki\s+demi\s+kedaulatan)",
-    re.I,
-)
-
-COLLOQUIAL_TARGET_ATTACKS: list[tuple[str, re.Pattern]] = [
-    ("prabowo", re.compile(r"(?:presiden\s+terburuk[^.!?\n]{0,40}prabowo|(?:goblok|bodoh|tolol)[^.!?\n]{0,35}belain\s+prabowo|ngehate\s+prabowo|prabowo\s+diejek|sudah\s+mau\s+19\s*ribu[^.!?\n]{0,40}@?prabowo|rupiah\s+has\s+dropped[^.!?\n]{0,50}prabowo)", re.I)),
-    ("gibran", re.compile(r"(?:gibran\s+mundur|makzulkan\s+gibran|copot\s+gibran|fufufafa)", re.I)),
-    ("solo", re.compile(r"(?:geng\s+solo|#gengsoloterlibatmakar|tembok\s+ratapan\s+solo|adili\s+jokowi|dinasti\s+jokowi|nobita\s+doraemon)", re.I)),
-    ("psi", re.compile(r"(?:partai\s+sadap\s+indonesia|#karamnyasekocikecilpsi|bro\s+ron[^.!?\n]{0,50}songong)", re.I)),
-    ("pan", re.compile(r"(?:pelacur\s+istana[^.!?\n]{0,35}zulkifli\s+hasan|pernyataan\s+kontroversial\s+dari\s+zulhas)", re.I)),
-    ("gerindra", re.compile(r"(?:dasco[^.!?\n]{0,40}judi\s+online|judol[^.!?\n]{0,40}dasco)", re.I)),
-]
-
-COLLOQUIAL_TARGET_SUPPORTS: list[tuple[str, re.Pattern]] = [
-    ("prabowo", re.compile(r"(?:kabar\s+baik\s+dari\s+pemerintahan\s+(?:prabowo|wowo)|makar\s+terhadap\s+(?:pemerintahan\s+)?presiden\s+@?prabowo|titik\s+terang\s+kasus\s+penyadapan\s+presiden\s+prabowo|skakmat\s+mahasiswa\s+yang\s+demo)", re.I)),
-    ("gibran", re.compile(r"(?:#gibranrakabuming|#wapresgibran|mas\s+(?:wapres|gibran|gobran))", re.I)),
-    ("gerindra", re.compile(r"(?:operasi\s+pembusukan\s+dasco|bela\s+dasco)", re.I)),
-    ("akademisi_kampus", re.compile(r"(?:seruan\s+aksi\s*(?:!!|\bbem\b)|hidup\s+mahasiswa|aksi\s+demonstrasi\s+mahasiswa)", re.I)),
-]
-
 SPAM_PROMO_RE = re.compile(
     r"(?:follow\s+on\s+kick|thank\s+you\s+so\s+much\s+for\s+watching|claim\s+[\w\s']+\s+book\s+for\s+free|"
     r"earn\s+up\s+to\s+\d+\s+million|open\s+bantuan\s+free|jual\s+akun|link\s+di\s+bio\s+shopee)",
@@ -117,20 +71,25 @@ SPAM_PROMO_RE = re.compile(
 )
 
 
-def is_political_issue(name: str | None, query: str | None = None) -> bool:
-    nm = (name or "").strip()
-    if not nm:
-        return False
-    if NON_POLITICAL_ISSUE_RE.search(nm) and not POLITICAL_OVERRIDE_RE.search(nm):
-        return False
-    return True
-
+def is_political_issue(name: str | None, query: str | None = None, category: str | None = None) -> bool:
+    if category in ("political", "general"):
+        return category == "political"
+    name = name or ""
+    if POLITICAL_ISSUE_RE.search(name):
+        return True
+    return not NON_POLITICAL_ISSUE_RE.search(name) and bool(POLITICAL_ISSUE_RE.search(query or ""))
 
 def invalidate_actor_map() -> None:
-    _ACTOR_MAP_CACHE.clear()
+    with _ACTOR_MAP_LOCK:
+        _ACTOR_MAP_CACHE.clear()
 
 
 def _build_snapshot() -> dict:
+    with _ACTOR_MAP_LOCK:
+        return _cached_snapshot()
+
+
+def _cached_snapshot() -> dict:
     hit = _ACTOR_MAP_CACHE.get("snapshot")
     if hit and time.time() - hit[0] < CACHE_TTL_S:
         return hit[1]
@@ -155,7 +114,7 @@ def _build_snapshot() -> dict:
         any_camp_kw_re = re.compile(rf"(?<![\w])(?:{'|'.join(sorted(set(all_kw_parts), key=len, reverse=True))})(?![\w])", re.I) if all_kw_parts else None
 
         issues_all = {i.id: i for i in session.query(Issue).all()}
-        pol_issue_ids = {iid for iid, iss in issues_all.items() if is_political_issue(iss.name, iss.query)}
+        pol_issue_ids = {iid for iid, iss in issues_all.items() if is_political_issue(iss.name, iss.query, iss.category)}
 
         # Accounts metadata
         acc_meta: dict[str, dict] = {}
@@ -207,9 +166,6 @@ def _build_snapshot() -> dict:
             "rt_out_posts": 0,
             "engagement": 0.0,
             "issues": Counter(),
-            "neg": 0,
-            "pos": 0,
-            "neu": 0,
             "gov_pro": 0,
             "gov_contra": 0,
             "faksi_anti_solo": 0,
@@ -221,9 +177,9 @@ def _build_snapshot() -> dict:
         })
 
         # Viral tweets reconstructed from `RT @handle: <body>`
-        viral_rt_bodies: dict[str, dict[str, dict]] = defaultdict(dict)
+        reposted_origins: dict[str, set[int]] = defaultdict(set)
 
-        def _analyze_authored_text(aid: str, body: str, url: str | None, weight_mult: int = 1) -> None:
+        def analyze_authored_text(aid: str, body: str, url: str | None) -> None:
             st = stats[aid]
             cleaned = clean_post_text(body)
             if not cleaned:
@@ -233,92 +189,56 @@ def _build_snapshot() -> dict:
                 return
             if len(st["sample_texts"]) < 8:
                 st["sample_texts"].append(cleaned)
+            if not any_camp_kw_re or not any_camp_kw_re.search(cleaned) or not has_author_voice(body):
+                return
 
-            bump = 2 if weight_mult >= 25 else 1
-            is_anti_solo = bool(PRO_PRABOWO_ANTI_SOLO_RE.search(cleaned))
-            is_anti_gov = bool(ANTI_GOV_STRONG_RE.search(cleaned))
-            is_pro_gov = bool(PRO_GOV_STRONG_RE.search(cleaned))
+            targets = {cid: political_targets[cid] for cid, regex in camp_quick_re.items() if regex.search(cleaned)}
+            evidence = target_stance_evidence(body, targets)
+            supports = {cid for cid, directions in evidence.items() if "membela" in directions}
+            attacks = {cid for cid, directions in evidence.items() if "menyerang" in directions}
+            st["supports"].update(supports)
+            st["attacks"].update(attacks)
+            if (supports - attacks) & {"prabowo", "gibran", "gerindra"}:
+                st["gov_pro"] += 1
+            if (attacks - supports) & {"prabowo", "gerindra", "pan"}:
+                st["gov_contra"] += 1
+            if "prabowo" in supports - attacks and "solo" in attacks - supports:
+                st["faksi_anti_solo"] += 1
 
-            if is_anti_solo:
-                st["faksi_anti_solo"] += bump
-                st["gov_pro"] += bump
-            if is_anti_gov and not is_anti_solo:
-                st["gov_contra"] += bump
-            if is_pro_gov:
-                st["gov_pro"] += bump
-
-            # Formal clause-level target stance (only on concise non-essay posts or lead paragraph)
-            ev = {}
-            if any_camp_kw_re and any_camp_kw_re.search(cleaned[:500]):
-                sub_targets = {cid: political_targets[cid] for cid, cre in camp_quick_re.items() if cre.search(cleaned[:500])}
-                if sub_targets:
-                    ev = target_stance_evidence(body[:500], sub_targets)
-            matched_quote = None
-            for cid, dirs in ev.items():
-                if "membela" in dirs:
-                    st["supports"][cid] += bump
-                    matched_quote = matched_quote or dirs["membela"]
-                    if cid in ("prabowo", "gibran", "gerindra"):
-                        st["gov_pro"] += 1
-                if "menyerang" in dirs:
-                    st["attacks"][cid] += bump
-                    matched_quote = matched_quote or dirs["menyerang"]
-                    if cid in ("prabowo", "gerindra", "pan") and not is_anti_solo:
-                        st["gov_contra"] += 1
-
-            # Colloquial Indonesian social-media patterns
-            for cid, pat in COLLOQUIAL_TARGET_SUPPORTS:
-                if pat.search(cleaned):
-                    st["supports"][cid] += bump
-                    matched_quote = matched_quote or cleaned[:200]
-            for cid, pat in COLLOQUIAL_TARGET_ATTACKS:
-                if pat.search(cleaned):
-                    st["attacks"][cid] += bump
-                    matched_quote = matched_quote or cleaned[:200]
-
-            if (matched_quote or is_anti_gov or is_pro_gov or is_anti_solo) and len(st["quotes"]) < 3:
-                snippet = (matched_quote or cleaned)[:180].replace("\n", " ").strip()
+            if evidence and len(st["quotes"]) < 3:
+                phrase = next(phrase for directions in evidence.values() for phrase in directions.values())
+                snippet = phrase[:180].replace("\n", " ").strip()
                 if snippet and not any(q["text"] == snippet for q in st["quotes"]):
-                    st["quotes"].append({"text": snippet, "url": url, "rt_reach": weight_mult if weight_mult > 1 else None})
+                    st["quotes"].append({"text": snippet, "url": url})
 
         # Stream all posts once
         seen_text_per_acc: dict[str, set[str]] = defaultdict(set)
-        for aid, iid, ptype, text, eng, sent, url in session.query(
-            Post.account_id, Post.issue_id, Post.post_type, Post.content_text,
-            Post.engagement, Post.sentiment, Post.url,
+        activity_by_account = defaultdict(Counter)
+        for aid, iid, kind, text, eng, url in session.query(
+            Post.account_id, Post.issue_id, post_kind_expression(), Post.content_text,
+            Post.engagement, Post.url,
         ).yield_per(2000):
             if not aid or is_non_political_bot(aid):
                 continue
+            if iid in issues_all:
+                activity_by_account[aid][(iid, kind)] += 1
             if iid is not None and iid not in pol_issue_ids:
                 continue
 
-            raw_text = (text or "")[:1000]
-            ptype_low = (ptype or "").lower().strip()
+            raw_text = text or ""
             rt_match = RT_PREFIX_RE.match(raw_text)
 
-            if rt_match or ptype_low in ("retweet", "repost", "reshare"):
+            if kind == "repost":
                 if iid is not None:
                     stats[aid]["rt_out_posts"] += 1
                 if rt_match and iid is not None:
                     orig_h = rt_match.group(1)
-                    orig_body = rt_match.group(2).strip()
                     orig_aid = handle_to_twitter_id.get(orig_h.lower(), f"{orig_h}|twitter")
-                    if not is_non_political_bot(orig_aid) and orig_aid not in media_accounts and not is_news_media_account(orig_h):
-                        sig = orig_body[:120].lower()
-                        entry = viral_rt_bodies[orig_aid].get(sig)
-                        if entry is None:
-                            viral_rt_bodies[orig_aid][sig] = {
-                                "body": orig_body,
-                                "count": 1,
-                                "issues": {iid},
-                                "url": url,
-                            }
-                        else:
-                            entry["count"] += 1
-                            entry["issues"].add(iid)
+                    if not is_non_political_bot(orig_aid) and orig_aid not in media_accounts:
+                        reposted_origins[orig_aid].add(iid)
                 continue
 
-            if aid in media_accounts:
+            if kind not in ("original", "reply") or aid in media_accounts:
                 continue
 
             st = stats[aid]
@@ -329,38 +249,15 @@ def _build_snapshot() -> dict:
                 st["profile_posts"] += 1
             st["engagement"] += float(eng or 0)
 
-            s_low = (sent or "").lower()
-            if s_low == "negative":
-                st["neg"] += 1
-            elif s_low == "positive":
-                st["pos"] += 1
-            elif s_low == "neutral":
-                st["neu"] += 1
+            signature = evidence_fingerprint(raw_text)
+            if signature and signature not in seen_text_per_acc[aid]:
+                seen_text_per_acc[aid].add(signature)
+                analyze_authored_text(aid, raw_text, url)
 
-            sig = raw_text[:120].strip().lower()
-            if sig and sig not in seen_text_per_acc[aid]:
-                seen_text_per_acc[aid].add(sig)
-                _analyze_authored_text(aid, raw_text, url, weight_mult=1)
-                if len(st["quotes"]) == 0 and len(raw_text.strip()) >= 25 and not SPAM_PROMO_RE.search(raw_text):
-                    st["quotes"].append({"text": clean_post_text(raw_text)[:180].replace("\n", " "), "url": url, "rt_reach": None})
-
-        # Fold reconstructed viral RT texts back into their true originators
-        for orig_aid, sig_map in viral_rt_bodies.items():
-            if orig_aid in media_accounts:
-                continue
-            st = stats[orig_aid]
-            for sig, info in sorted(sig_map.items(), key=lambda kv: -kv[1]["count"]):
-                for iid in info["issues"]:
-                    st["issues"][iid] += 0  # register issue presence
-                if info["count"] >= 2 and sig not in seen_text_per_acc[orig_aid]:
-                    seen_text_per_acc[orig_aid].add(sig)
-                    _analyze_authored_text(orig_aid, info["body"], info["url"], weight_mult=info["count"])
-                    if not st["quotes"] and len(info["body"]) >= 20:
-                        st["quotes"].insert(0, {
-                            "text": clean_post_text(info["body"])[:180].replace("\n", " "),
-                            "url": info["url"],
-                            "rt_reach": info["count"],
-                        })
+        # Preserve inferred reach without presenting a repost as the author's text.
+        for aid, issue_ids in reposted_origins.items():
+            for iid in issue_ids:
+                stats[aid]["issues"][iid] += 0
 
         # Post-check media style on sample_texts so unmarked media portals don't leak
         for aid in list(stats.keys()):
@@ -447,31 +344,14 @@ def _build_snapshot() -> dict:
                 actor_pole[aid] = ("pro_pemerintah", "content_faksi", round(min(0.90, 0.58 + 0.08 * (gp + anti_solo)), 2))
             elif gc >= 2 and gc >= gp * 1.5:
                 actor_pole[aid] = ("oposisi", "content", round(min(0.92, 0.55 + 0.07 * gc), 2))
-            elif gc == 1 and gp == 0 and (rt_in[aid] >= 80 or (st["neg"] >= 3 and st["pos"] == 0)):
-                actor_pole[aid] = ("oposisi", "content", 0.68)
             elif gp >= 2 and gp >= gc * 1.5:
                 actor_pole[aid] = ("pro_pemerintah", "content", round(min(0.92, 0.55 + 0.07 * gp), 2))
-            elif gp == 1 and gc == 0 and (rt_in[aid] >= 80 or (st["pos"] >= 5 and st["pos"] >= st["neg"] * 2)):
-                actor_pole[aid] = ("pro_pemerintah", "content", 0.68)
-            elif gc >= 1 and gp >= 1:
+            elif gp and gc:
                 actor_pole[aid] = ("antar_faksi", "content_mixed", 0.60)
-            elif st["own_posts"] + st["profile_posts"] >= 8:
-                # High-volume political creator with overwhelming sentiment skew & non-media
-                tot_s = st["neg"] + st["pos"]
-                if tot_s >= 6 and st["pos"] / tot_s >= 0.78 and st["supports"]:
-                    actor_pole[aid] = ("pro_pemerintah", "sentiment_consistent", 0.64)
-                elif tot_s >= 8 and st["neg"] / tot_s >= 0.82 and st["faksi_anti_solo"] == 0 and not st["supports"]:
-                    actor_pole[aid] = ("oposisi", "sentiment_consistent", 0.62)
-
-        # Also infer primary supported/attacked camp for KOLs before Pass 2
-        for aid, st in stats.items():
-            if aid not in actor_primary_camp and st["supports"]:
-                top_cid, cnt = st["supports"].most_common(1)[0]
-                if cnt >= 2 and cnt > st["attacks"].get(top_cid, 0):
-                    actor_primary_camp[aid] = top_cid
 
         # Pass 2: Co-Amplification Stance & Camp Propagation for Retweeters / Amplifiers
         network_amplifies_info: dict[str, list[dict]] = {}
+        network_poles = {}
         for aid, targets in rt_out_targets.items():
             if aid in media_accounts or is_non_political_bot(aid):
                 continue
@@ -480,8 +360,6 @@ def _build_snapshot() -> dict:
                 continue
 
             pole_weights: Counter = Counter()
-            camp_sup_weights: Counter = Counter()
-            camp_att_weights: Counter = Counter()
             top_non_media_targets = []
 
             for tgt_id, w in targets.most_common(20):
@@ -500,30 +378,14 @@ def _build_snapshot() -> dict:
                     })
                 if tgt_pole:
                     pole_weights[tgt_pole[0]] += w
-                if tgt_camp:
-                    camp_sup_weights[tgt_camp] += w
-                tgt_st = stats.get(tgt_id)
-                if tgt_st:
-                    for att_cid, _ in tgt_st["attacks"].most_common(2):
-                        camp_att_weights[att_cid] += w
-
             if top_non_media_targets:
                 network_amplifies_info[aid] = top_non_media_targets
 
             pol_rt_sum = sum(pole_weights.values())
-            if aid not in actor_pole and pol_rt_sum >= 3:
+            if pol_rt_sum >= 3:
                 best_pole, best_w = pole_weights.most_common(1)[0]
                 if best_w / pol_rt_sum >= 0.65:
-                    conf = round(min(0.85, 0.50 + 0.25 * (best_w / pol_rt_sum) + min(0.10, best_w * 0.015)), 2)
-                    actor_pole[aid] = (best_pole, "network_rt", conf)
-
-            st = stats[aid]
-            for cid, w in camp_sup_weights.most_common(2):
-                if w >= 3 and cid not in st["supports"]:
-                    st["supports"][cid] += w
-            for cid, w in camp_att_weights.most_common(2):
-                if w >= 3 and cid not in st["attacks"]:
-                    st["attacks"][cid] += w
+                    network_poles[aid] = best_pole
 
         # Build final ranked actor records
         actors: list[dict] = []
@@ -547,6 +409,8 @@ def _build_snapshot() -> dict:
 
             issue_set = set(st["issues"].keys()) if st else set()
             issue_set |= inbound_issues.get(aid, set())
+            activity = activity_by_account.get(aid, {})
+            issue_set.update(iid for iid, _ in activity if iid in pol_issue_ids)
             n_issues = len(issue_set)
 
             # Filter out tiny noise accounts (1 post, 0 RTs, low engagement, no stance/camp)
@@ -557,6 +421,7 @@ def _build_snapshot() -> dict:
                 or eng >= 600
                 or (own + prof) >= 3
                 or out_rt >= 8
+                or aid in network_poles
                 or bool(ac_list)
                 or (pole_info is not None and (in_rt >= 10 or (own + prof) >= 2 or out_rt >= 5))
             )
@@ -576,18 +441,7 @@ def _build_snapshot() -> dict:
             supports_out = []
             attacks_out = []
             pole_val = pole_info[0] if pole_info else "belum_terarah"
-            if ac_list:
-                best_ac = ac_list[0]
-                cp = camps_by_id.get(best_ac.camp_id)
-                supports_out.append({
-                    "camp": best_ac.camp_id,
-                    "label": cp.label if cp else best_ac.camp_id,
-                    "hits": max(1, st["supports"].get(best_ac.camp_id, 1) if st else 1),
-                    "basis": best_ac.basis,
-                    "score": best_ac.score,
-                })
             if st:
-                seen_sup = {x["camp"] for x in supports_out}
                 all_touched_camps = set(st["supports"].keys()) | set(st["attacks"].keys())
                 net_sup = []
                 net_att = []
@@ -597,9 +451,8 @@ def _build_snapshot() -> dict:
                     s_h = st["supports"].get(cid, 0)
                     a_h = st["attacks"].get(cid, 0)
                     if s_h > a_h * 1.35 and (s_h >= 2 or (s_h == 1 and a_h == 0 and not (pole_val == "oposisi" and cid in ("prabowo", "gerindra", "gibran")))):
-                        if cid not in seen_sup:
-                            net_sup.append((s_h - a_h, s_h, cid))
-                    elif a_h > s_h * 1.35 and cid not in seen_sup:
+                        net_sup.append((s_h - a_h, s_h, cid))
+                    elif a_h > s_h * 1.35:
                         net_att.append((a_h - s_h, a_h, cid))
                 net_sup.sort(reverse=True)
                 net_att.sort(reverse=True)
@@ -608,7 +461,7 @@ def _build_snapshot() -> dict:
                         "camp": cid,
                         "label": camps_by_id[cid].label,
                         "hits": cnt,
-                        "basis": "network_rt" if role == "amplifier" and own == 0 else "content",
+                        "basis": "content",
                         "score": None,
                     })
                 for _, cnt, cid in net_att[:3]:
@@ -618,11 +471,19 @@ def _build_snapshot() -> dict:
                         "hits": cnt,
                     })
 
-            top_iss_names = [
-                issues_all[iid].name
-                for iid in sorted(issue_set, key=lambda x: -(st["issues"].get(x, 0) if st else 0))[:4]
-                if iid in issues_all
-            ]
+            issue_activity = []
+            all_issue_ids = issue_set | {iid for iid, _ in activity}
+            for iid in all_issue_ids:
+                counts = {kind: activity.get((iid, kind), 0) for kind in ("original", "reply", "repost", "quote", "unknown")}
+                issue_activity.append({
+                    "name": issues_all[iid].name,
+                    "political": iid in pol_issue_ids,
+                    "activity": counts,
+                    "network_only": not any(counts.values()),
+                })
+            issue_activity.sort(key=lambda item: (
+                -item["activity"]["original"], -sum(item["activity"].values()), item["name"].casefold(),
+            ))
 
             influence_score = (
                 in_rt * 18.0
@@ -644,7 +505,8 @@ def _build_snapshot() -> dict:
                 "tier": m["tier"],
                 "role": role,
                 "issues_count": n_issues,
-                "top_issues": top_iss_names,
+                "top_issues": [item["name"] for item in issue_activity if item["political"]],
+                "issue_activity": issue_activity,
                 "own_posts": own,
                 "profile_posts": prof,
                 "rt_in": in_rt,
@@ -655,8 +517,11 @@ def _build_snapshot() -> dict:
                 "stance_basis": pole_info[1] if pole_info else None,
                 "stance_confidence": pole_info[2] if pole_info else None,
                 "faksi_anti_solo": bool(st and st["faksi_anti_solo"] >= 1),
-                "camp": ac_list[0].camp_id if ac_list else (supports_out[0]["camp"] if supports_out else None),
-                "camp_basis": ac_list[0].basis if ac_list else (supports_out[0]["basis"] if supports_out else None),
+                "camp": ac_list[0].camp_id if ac_list else None,
+                "camp_basis": ac_list[0].basis if ac_list else None,
+                "assignments": [{"camp": row.camp_id, "score": row.score, "basis": row.basis,
+                                 "evidence": row.evidence or []} for row in ac_list],
+                "network_pole": network_poles.get(aid),
                 "supports": supports_out[:3],
                 "attacks": attacks_out[:3],
                 "amplifies": network_amplifies_info.get(aid, []),
@@ -752,7 +617,7 @@ def query_actor_map(
                 continue
             elif relation == "any" and not (in_sup or in_att):
                 continue
-        if issue and issue not in a["top_issues"]:
+        if issue and not any(item["name"] == issue for item in a["issue_activity"]):
             continue
         if plat_low and a["platform"].lower() != plat_low:
             continue

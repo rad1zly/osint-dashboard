@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import AccountIssueHistory from './AccountIssueHistory.jsx';
 import { formatCampLabel, getCampCategory } from '../utils/campLabel.js';
 
 const MEDIA_BASIS = {
@@ -506,11 +507,7 @@ export default function BuzzerMap({
                                 {a.engagement > 0 && (
                                   <div className="muted small">{Math.round(a.engagement).toLocaleString('id-ID')} engagement</div>
                                 )}
-                                {a.top_issues?.length > 0 && (
-                                  <div className="muted small" style={{ textAlign: 'right', marginTop: 2 }}>
-                                    {a.top_issues.slice(0, 2).map((iss) => iss.replace(/^\[(?:Tren|Pantauan|Cek Fakta)\]\s*/i, '').slice(0, 32)).join(' · ')}
-                                  </div>
-                                )}
+                                <AccountIssueHistory issues={a.issue_activity} onOpen={(name) => onOpenIssueActor(name, a.id, 'all')} />
                               </td>
 
                               <td style={{ minWidth: 175, verticalAlign: 'top' }}>
@@ -527,6 +524,9 @@ export default function BuzzerMap({
                                     Basis: {BASIS_LABEL[a.stance_basis] || a.stance_basis}
                                     {a.stance_confidence != null ? ` (${Math.round(a.stance_confidence * 100)}%)` : ''}
                                   </div>
+                                )}
+                                {a.network_pole && (
+                                  <div className="muted small">Pola akun yang di-repost · {POLE_META[a.network_pole]?.label}</div>
                                 )}
                               </td>
 

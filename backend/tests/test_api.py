@@ -367,7 +367,7 @@ def test_multi_issue_rankings_distinguish_media(client):
     with get_session() as s:
         media_camp = Camp(id="uji-rank-media", label="Media Uji", camp_type="media")
         political_camp = Camp(id="uji-rank-patron", label="Tokoh Nusaraja", content_keywords=["Tokoh Nusaraja"])
-        issues = [Issue(name=f"Uji aktor lintas {number}", query='"uji"') for number in range(3)]
+        issues = [Issue(name=f"Uji aktor lintas {number}", query='"uji"', category="political") for number in range(3)]
         s.add_all([media_camp, political_camp, *issues])
         s.flush()
         fixtures = [
@@ -420,6 +420,7 @@ def test_multi_issue_rankings_distinguish_media(client):
 
 def test_analysis_writes_require_login_and_respect_roles(client, seeded, monkeypatch):
     monkeypatch.setenv("AUTH_ENFORCE", "1")
+    assert client.get("/api/actor_map").status_code == 401
     account = "/api/accounts/u1%7Ctwitter"
     assert client.get(f"{account}/dossier").status_code == 401
     assert client.post(f"{account}/stance", json={"stance_score": 0.25}).status_code == 401
@@ -820,9 +821,9 @@ def test_reporting_and_duplicate_posts_do_not_create_political_affiliation(clien
         assert session.query(AccountCamp).filter_by(account_id=aid, camp_id=camp.id).one_or_none() is None
 
 
-def test_actor_map_opposition_originator_and_network_propagation(client):
+def test_actor_map_keeps_network_amplification_separate_from_affiliation(client):
     from app.actor_map import invalidate_actor_map
-    from app.camp_scoring import compute_camp_scores
+    from app.camp_scoring import compute_camp_scores, discard_legacy_network_assignments
     from app.models import Interaction
 
     now = datetime.now(timezone.utc)
@@ -865,27 +866,79 @@ def test_actor_map_opposition_originator_and_network_propagation(client):
                 post_type="post", created_at=now, engagement=99999,
                 content_text="Populasi badak jawa di taman nasional terpantau sehat.",
             ))
+        session.add(Post(id="rt-similar-handle", account_id=opp_amp.id, issue_id=pol_iss.id,
+                         post_type="retweet", created_at=now,
+                         content_text="RT @kolXoposisiXviral: Ini teks akun yang berbeda."))
         session.commit()
 
         res_score = compute_camp_scores(session)
         assert not res_score.get("error")
-        assert res_score["assigned_network"] >= 1
+        assert res_score["assigned_network"] == 0
         net_ac = session.query(AccountCamp).filter_by(account_id=pro_amp.id, camp_id="prabowo").one_or_none()
-        assert net_ac is not None and net_ac.basis == "computed"
+        assert net_ac is None
+        session.add(AccountCamp(account_id=pro_amp.id, camp_id="prabowo", basis="computed",
+                                evidence=[{"type": "rt", "source": pro_amp.id, "target": pro_seed.id}]))
+        session.commit()
+        discard_legacy_network_assignments(session)
+        assert session.query(AccountCamp).filter_by(account_id=pro_amp.id).one_or_none() is None
+        assert session.query(AccountCamp).filter_by(account_id=pro_seed.id).one().basis == "seed"
 
     invalidate_actor_map()
-    am_opp = client.get("/api/actor_map", params={"pole": "oposisi", "limit": 100}).json()
-    opp_ids = {a["id"] for a in am_opp["actors"]}
-    assert "kol_oposisi_viral|twitter" in opp_ids
-    assert "buzzer_oposisi_rt|twitter" in opp_ids
+    kol = client.get("/api/actor_map", params={"q": "kol_oposisi_viral"}).json()["actors"][0]
+    assert kol["role"] == "originator" and kol["stance_pole"] == "belum_terarah"
+    assert kol["attacks"] == [] and kol["issue_activity"][0]["network_only"]
+    dossier = client.get("/api/accounts/kol_oposisi_viral%7Ctwitter/dossier").json()
+    assert dossier["issue_activity"][0]["network_only"]
+    amplifier = client.get("/api/actor_map", params={"q": "amp_pro_uji"}).json()["actors"][0]
+    assert amplifier["camp"] is None and amplifier["stance_pole"] == "belum_terarah"
+    assert amplifier["network_pole"] == "pro_pemerintah" and amplifier["supports"] == []
     assert "pecinta_badak|twitter" not in {a["id"] for a in client.get("/api/actor_map", params={"limit": 150}).json()["actors"]}
 
     # Fallback rekonstruksi viral RT pada /api/accounts/{id}/posts mode global
     viral_posts = client.get("/api/accounts/kol_oposisi_viral%7Ctwitter/posts").json()
-    assert viral_posts["total"] >= 1
+    assert viral_posts["total"] == 1
     assert viral_posts["posts"][0]["rt_captured"] == 5
+    assert viral_posts["posts"][0]["kind"] == "reconstructed"
+    assert client.get("/api/accounts/kol_oposisi_viral%7Ctwitter/posts?kind=repost").json()["posts"] == []
+    assert client.get("/api/accounts/kol_oposisi_viral%7Ctwitter/posts?offset=1").json()["posts"] == []
 
     # Originators muncul di /api/issue_participants
     ip = client.get("/api/issue_participants", params={"issue": "Evaluasi kebijakan pemerintah uji", "hide_media": True}).json()
     assert any(o["id"] == "kol_oposisi_viral|twitter" for o in ip["originators"])
+
+
+def test_actor_issue_history_covers_all_issues_without_attributing_quotes(client):
+    from app.actor_map import invalidate_actor_map, is_political_issue
+
+    assert not is_political_issue("Tren: Kasus ispa", '"ispa"')
+    assert not is_political_issue("Topik baru", '"umum"')
+    assert is_political_issue("Topik baru", category="political")
+    assert not is_political_issue("Presiden Prabowo", category="general")
+
+    account_id = "issue-history-test|twitter"
+    with get_session() as session:
+        account = Account(id=account_id, handle="issue-history-test", platform="twitter")
+        issues = [Issue(name=f"Kebijakan pemerintah urutan {i}", query='"uji"') for i in range(5)]
+        general = Issue(name="Agenda komunitas uji", query='"agenda"', category="general")
+        camp = Camp(id="issue-history-example", label="Tokoh Selaras", content_keywords=["Tokoh Selaras"])
+        session.add_all([account, *issues, general, camp])
+        session.flush()
+        old = datetime.now(timezone.utc) - timedelta(days=90)
+        for n, issue in enumerate(issues + [general]):
+            session.add(Post(id=f"history-{n}", account_id=account_id, issue_id=issue.id,
+                             post_type="tweet", created_at=old, content_text="Agenda publik hari ini."))
+        for kind in ("quoted", "quote_tweet", None):
+            session.add(Post(id=f"quote-history-{kind}", account_id=account_id, issue_id=issues[0].id,
+                             post_type=kind, created_at=old, content_text="Saya mendukung Tokoh Selaras. #gibranrakabuming"))
+        session.commit()
+
+    invalidate_actor_map()
+    data = client.get("/api/actor_map", params={"q": "issue-history-test", "issue": "Kebijakan pemerintah urutan 4"}).json()
+    actor = data["actors"][0]
+    assert actor["issues_count"] == 5 and len(actor["issue_activity"]) == 6
+    assert len(actor["top_issues"]) == 5
+    assert actor["own_posts"] == 5 and actor["supports"] == [] and actor["camp"] is None
+    assert actor["issue_activity"][0]["activity"]["quote"] == 2
+    dossier = client.get("/api/accounts/issue-history-test%7Ctwitter/dossier").json()
+    assert len(dossier["issue_activity"]) == 6
 

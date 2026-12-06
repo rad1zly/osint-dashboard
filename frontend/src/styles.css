@@ -1596,6 +1596,9 @@ input, textarea, select { font: inherit; color: var(--text); }
 .lean-meta { color: var(--text-dim); }
 .lean-details { list-style: none; margin: 0; padding: 0; font-size: 12px; }
 .lean-details li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.account-issue-history summary { cursor: pointer; text-align: left; }
+.account-issue-history li { align-items: baseline; flex-wrap: wrap; text-align: left; }
+.account-issue-history .chip { justify-content: flex-start; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .lean-hits { color: var(--text-dim); font-size: 11px; }
 .lean-basis { color: var(--text-dim); line-height: 1.45; }
 .lean-deepen { display: flex; flex-direction: column; gap: 6px; align-items: start; margin-top: 2px; }

@@ -47,6 +47,7 @@ class Issue(Base):
     name = Column(String, unique=True)
     query = Column(Text)  # boolean query MI API
     stance_target = Column(String, default="Pemerintah")
+    category = Column(String, nullable=True)
     active = Column(Integer, default=1)
 
 
@@ -142,6 +143,9 @@ def init_db() -> None:
             conn.execute(text("ALTER TABLE camps ADD COLUMN content_keywords JSON"))
         if "coordination_signal" not in camp_cols:
             conn.execute(text("ALTER TABLE camps ADD COLUMN coordination_signal FLOAT"))
+    if "category" not in {c["name"] for c in insp.get_columns("issues")}:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE issues ADD COLUMN category VARCHAR"))
 
 
 class Camp(Base):

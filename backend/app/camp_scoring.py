@@ -1,87 +1,23 @@
 """Refresh computed affiliations from authored posts and preserve manual and seed labels."""
-from collections import Counter, defaultdict
+from collections import defaultdict
 from threading import Lock
 
 from sqlalchemy.exc import IntegrityError
 
-from .bot_filter import extract_handle, is_non_political_bot
 from .graph_service import invalidate_cache
 from .models import Account, AccountCamp, Camp, Interaction
-from .rag_classifier import is_news_media_account, run_rag_classification
+from .rag_classifier import run_rag_classification
 
 classification_lock = Lock()
 
-KNOWN_ANCHOR_HANDLES = {
-    "prabowo": "prabowo",
-    "gerindra": "gerindra",
-    "habiburokhman": "gerindra",
-    "sufmidasco": "gerindra",
-    "ridwankamil": "golkar",
-    "gibran_tweet": "gibran",
-    "aniesbaswedan": "anies",
-    "ganjarpranowo": "ganjar",
-    "pdiperjuangan": "pdip",
-    "bemsi_official": "akademisi_kampus",
-}
 
-
-def _propagate_network_camps(session, camps: list[Camp], protected_ids: set[str]) -> int:
-    """Propagasi afiliasi jejaring SNA (sinyal RT inbound/outbound konsisten >= 5 RT, kemurnian >= 70%)."""
-    valid_camp_ids = {c.id for c in camps if c.camp_type != "media"}
-    if not valid_camp_ids:
-        return 0
-
-    existing_assigned = {aid for (aid,) in session.query(AccountCamp.account_id).all()}
-    ref_camp_by_acc: dict[str, str] = {}
-    for ac in session.query(AccountCamp).all():
-        if ac.camp_id in valid_camp_ids and (ac.basis in ("manual", "seed") or (ac.score or 0) >= 0.72):
-            ref_camp_by_acc[ac.account_id] = ac.camp_id
-
-    for h, cid in KNOWN_ANCHOR_HANDLES.items():
-        if cid in valid_camp_ids:
-            ref_camp_by_acc.setdefault(f"{h}|twitter", cid)
-
-    rt_edges_by_src: dict[str, list[tuple[str, int]]] = defaultdict(list)
-    for src, tgt, w in session.query(
-        Interaction.source_account_id, Interaction.target_account_id, Interaction.weight,
-    ).filter(Interaction.type == "rt").all():
-        if not src or src in protected_ids or src in existing_assigned:
-            continue
-        rt_edges_by_src[src].append((tgt, int(w or 1)))
-
-    assigned_net = 0
-    for src, edges in rt_edges_by_src.items():
-        h = extract_handle(src)
-        if not h or h.isdigit() or is_non_political_bot(src) or is_news_media_account(h):
-            continue
-        total_rt = sum(w for _, w in edges)
-        if total_rt < 5:
-            continue
-        camp_weights: Counter = Counter()
-        camp_evidence: dict[str, list[dict]] = defaultdict(list)
-        for tgt, w in sorted(edges, key=lambda x: -x[1]):
-            cid = ref_camp_by_acc.get(tgt)
-            if cid:
-                camp_weights[cid] += w
-                if len(camp_evidence[cid]) < 3:
-                    camp_evidence[cid].append({"source": src, "target": tgt, "type": "rt", "weight": w})
-        pol_total = sum(camp_weights.values())
-        if pol_total < 5:
-            continue
-        best_cid, best_w = camp_weights.most_common(1)[0]
-        purity = best_w / pol_total
-        strong_anchor = best_w >= 8 and purity >= 0.45
-        if (purity >= 0.65 or strong_anchor) and (best_w / total_rt) >= 0.25:
-            score = round(min(0.86, 0.52 + 0.22 * purity + min(0.12, best_w * 0.01)), 2)
-            session.add(AccountCamp(
-                account_id=src,
-                camp_id=best_cid,
-                score=score,
-                basis="computed",
-                evidence=camp_evidence[best_cid],
-            ))
-            assigned_net += 1
-    return assigned_net
+def discard_legacy_network_assignments(session) -> None:
+    """Drop derived labels from the old repost classifier during startup."""
+    for assignment in session.query(AccountCamp).filter_by(basis="computed").yield_per(500):
+        evidence = assignment.evidence
+        if evidence and all(isinstance(item, dict) and item.get("type") == "rt" for item in evidence):
+            session.delete(assignment)
+    session.commit()
 
 
 def compute_camp_scores(session) -> dict:
@@ -109,14 +45,6 @@ def _compute_camp_scores(session) -> dict:
     except IntegrityError:
         session.rollback()
         return {"assigned": 0, "error": "Atribusi berubah selama klasifikasi"}
-
-    assigned_network = _propagate_network_camps(session, camps, protected)
-    if assigned_network:
-        try:
-            session.flush()
-        except IntegrityError:
-            session.rollback()
-            return {"assigned": 0, "error": "Atribusi jejaring berubah selama klasifikasi"}
 
     # coordination_signal per kubu: radialitas terbaik anggotanya (single batch GROUP BY query)
     import sqlalchemy as sa
@@ -150,8 +78,8 @@ def _compute_camp_scores(session) -> dict:
         return {"assigned": 0, "error": "integrity (skor computed berubah saat commit)"}
     invalidate_cache()
     return {
-        "assigned": assigned_content + assigned_network,
-        "assigned_network": assigned_network,
+        "assigned": assigned_content,
+        "assigned_network": 0,
         "assigned_content": assigned_content,
         "rag_high": classification.get("assigned_high", 0),
         "rag_medium": classification.get("assigned_medium", 0),
@@ -159,4 +87,3 @@ def _compute_camp_scores(session) -> dict:
         "kb_docs_total": classification.get("kb_docs_total", 0),
         "coordination_signal_set": sum(1 for cp in camps if cp.coordination_signal is not None),
     }
-
