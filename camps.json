@@ -1,0 +1,381 @@
+{
+  "_note": "v3.0 — Peta Tokoh & Partai Politik Ruang Siber Indonesia. Konvensi label: Perorangan (type=patron) = 'Indikasi pengikut <Nama>'; Partai (type=party) = 'Indikasi terafiliasi dengan partai <Nama>'. Operator dapat menambah tokoh/partai baru kapan saja dari menu Kelola Kubu.",
+  "camps": [
+    {
+      "id": "prabowo",
+      "label": "Indikasi pengikut Prabowo Subianto",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [
+        "prabowo008|twitter",
+        "prawiroindonesiagmp_08|twitter",
+        "banggaindonesia08|twitter"
+      ],
+      "content_keywords": [
+        "Prabowo",
+        "Prabowo Subianto",
+        "Hambalang",
+        "Presiden Prabowo",
+        "Patriot 08"
+      ],
+      "_context": "Kelompok pendukung figur Prabowo Subianto."
+    },
+    {
+      "id": "gibran",
+      "label": "Indikasi pengikut Gibran Rakabuming",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [
+        "_fansnyawapres2|tiktok",
+        "sukardiyahya162|twitter",
+        "Ki_Nusantara99|twitter"
+      ],
+      "content_keywords": [
+        "Gibran",
+        "Gibran Rakabuming",
+        "Mas Wapres",
+        "Wapres Gibran",
+        "gibranrakabuming"
+      ],
+      "_context": "Kelompok pendukung figur Gibran Rakabuming Raka."
+    },
+    {
+      "id": "solo",
+      "label": "Indikasi pengikut Joko Widodo",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Jokowi",
+        "Joko Widodo",
+        "Budi Arie",
+        "ProJo",
+        "Projo Solo",
+        "Geng Solo",
+        "Tembok Ratapan Solo"
+      ],
+      "_context": "Jaringan pendukung figur Joko Widodo & relawan ProJo."
+    },
+    {
+      "id": "anies",
+      "label": "Indikasi pengikut Anies Baswedan",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Anies",
+        "Anies Baswedan",
+        "Abah Anies",
+        "Anak Abah",
+        "Perubahan"
+      ],
+      "_context": "Kelompok pendukung figur Anies Baswedan."
+    },
+    {
+      "id": "ganjar",
+      "label": "Indikasi pengikut Ganjar Pranowo",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Ganjar",
+        "Ganjar Pranowo",
+        "Mahfud MD",
+        "Sat Set"
+      ],
+      "_context": "Kelompok pendukung figur Ganjar Pranowo."
+    },
+    {
+      "id": "ahy",
+      "label": "Indikasi pengikut Agus Harimurti Yudhoyono",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "AHY",
+        "Agus Harimurti",
+        "Yudhoyono",
+        "SBY"
+      ],
+      "_context": "Kelompok pendukung figur AHY / keluarga Yudhoyono."
+    },
+    {
+      "id": "bahlil",
+      "label": "Indikasi pengikut Bahlil Lahadalia",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Bahlil",
+        "Bahlil Lahadalia"
+      ],
+      "_context": "Kelompok pendukung figur Bahlil Lahadalia."
+    },
+    {
+      "id": "cakimin",
+      "label": "Indikasi pengikut Muhaimin Iskandar",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Cak Imin",
+        "Muhaimin Iskandar",
+        "Gus Imin"
+      ],
+      "_context": "Kelompok pendukung figur Muhaimin Iskandar."
+    },
+    {
+      "id": "erick",
+      "label": "Indikasi pengikut Erick Thohir",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Erick Thohir",
+        "Pak Erick"
+      ],
+      "_context": "Kelompok pendukung figur Erick Thohir."
+    },
+    {
+      "id": "andara",
+      "label": "Indikasi pengikut Raffi Ahmad",
+      "type": "patron",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Raffi Ahmad",
+        "Nagita",
+        "Andara"
+      ],
+      "_context": "Simpul selebritas-influencer lingkar Raffi Ahmad."
+    },
+    {
+      "id": "gerindra",
+      "label": "Indikasi terafiliasi dengan partai Gerindra",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [
+        "cyasidiq18|twitter",
+        "marioxr_12|twitter",
+        "oborrakyatreborn|twitter",
+        "paksyarif11|twitter"
+      ],
+      "content_keywords": [
+        "Gerindra",
+        "Partai Gerindra",
+        "Sufmi Dasco",
+        "Dasco",
+        "Tidar"
+      ],
+      "_context": "Afiliasi mesin Partai Gerindra."
+    },
+    {
+      "id": "pdip",
+      "label": "Indikasi terafiliasi dengan partai PDIP",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "PDIP",
+        "PDI Perjuangan",
+        "Megawati",
+        "Puan Maharani",
+        "banteng",
+        "Hasto"
+      ],
+      "_context": "Afiliasi Partai Demokrasi Indonesia Perjuangan."
+    },
+    {
+      "id": "golkar",
+      "label": "Indikasi terafiliasi dengan partai Golkar",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Golkar",
+        "Partai Golkar",
+        "Beringin",
+        "AMPG"
+      ],
+      "_context": "Afiliasi Partai Golongan Karya."
+    },
+    {
+      "id": "pkb",
+      "label": "Indikasi terafiliasi dengan partai PKB",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "PKB",
+        "Partai Kebangkitan Bangsa",
+        "DPP PKB"
+      ],
+      "_context": "Afiliasi Partai Kebangkitan Bangsa."
+    },
+    {
+      "id": "nasdem",
+      "label": "Indikasi terafiliasi dengan partai NasDem",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "NasDem",
+        "Partai NasDem",
+        "Surya Paloh",
+        "Restorasi"
+      ],
+      "_context": "Afiliasi Partai NasDem."
+    },
+    {
+      "id": "pks",
+      "label": "Indikasi terafiliasi dengan partai PKS",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "PKS",
+        "Partai Keadilan Sejahtera",
+        "Ahmad Syaikhu"
+      ],
+      "_context": "Afiliasi Partai Keadilan Sejahtera."
+    },
+    {
+      "id": "demokrat",
+      "label": "Indikasi terafiliasi dengan partai Demokrat",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Partai Demokrat",
+        "Demokrat",
+        "Mercy"
+      ],
+      "_context": "Afiliasi Partai Demokrat."
+    },
+    {
+      "id": "pan",
+      "label": "Indikasi terafiliasi dengan partai PAN",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "PAN",
+        "Partai Amanat Nasional",
+        "Zulkifli Hasan",
+        "Zulhas"
+      ],
+      "_context": "Afiliasi Partai Amanat Nasional."
+    },
+    {
+      "id": "psi",
+      "label": "Indikasi terafiliasi dengan partai PSI",
+      "type": "party",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "PSI",
+        "Partai Solidaritas Indonesia",
+        "Kaesang",
+        "Grace Natalie",
+        "Bro Ron"
+      ],
+      "_context": "Afiliasi Partai Solidaritas Indonesia."
+    },
+    {
+      "id": "ngo_antikorupsi",
+      "label": "Indikasi terafiliasi dengan komunitas Antikorupsi / ICW",
+      "type": "ngo",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "ICW",
+        "Indonesia Corruption Watch",
+        "antikorupsi",
+        "KPK",
+        "transparansi anggaran"
+      ],
+      "_context": "Komunitas masyarakat sipil / NGO pegiat antikorupsi."
+    },
+    {
+      "id": "ngo_ham",
+      "label": "Indikasi terafiliasi dengan komunitas HAM / KontraS / YLBHI",
+      "type": "ngo",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "KontraS",
+        "YLBHI",
+        "LBH",
+        "Amnesty",
+        "kebebasan sipil",
+        "pelanggaran HAM"
+      ],
+      "_context": "Komunitas advokasi hukum dan hak asasi manusia non-pemerintah."
+    },
+    {
+      "id": "ngo_lingkungan",
+      "label": "Indikasi terafiliasi dengan komunitas Lingkungan / WALHI",
+      "type": "ngo",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "WALHI",
+        "Greenpeace",
+        "deforestasi",
+        "tambang ilegal",
+        "krisis iklim"
+      ],
+      "_context": "Komunitas non-pemerintah advokasi lingkungan dan agraria."
+    },
+    {
+      "id": "akademisi_kampus",
+      "label": "Indikasi jaringan akademisi & Gerakan Kampus / BEM",
+      "type": "academic",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "guru besar",
+        "sivitas akademika",
+        "BEM SI",
+        "BEM UI",
+        "BEM DIY",
+        "Aliansi BEM",
+        "petisi kampus",
+        "dekan",
+        "Hidup Mahasiswa"
+      ],
+      "_context": "Jaringan akademisi, dosen, guru besar, dan gerakan mahasiswa."
+    },
+    {
+      "id": "akademisi_riset",
+      "label": "Indikasi jaringan akademisi Pengamat & Think-Tank",
+      "type": "academic",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "CSIS",
+        "BRIN",
+        "INDEF",
+        "CELIOS",
+        "pengamat politik",
+        "riset kebijakan"
+      ],
+      "_context": "Peneliti, ekonom, pengamat kebijakan publik, dan lembaga riset independen."
+    },
+    {
+      "id": "media_utama",
+      "label": "Indikasi jaringan media Arus Utama & Investigasi",
+      "type": "media",
+      "anchors": [],
+      "seed_accounts": [],
+      "content_keywords": [
+        "Tempo",
+        "Kompas",
+        "Narasi",
+        "Bocor Alus",
+        "laporan investigasi"
+      ],
+      "_context": "Kanal media arus utama, jurnalisme investigasi, dan agregator berita."
+    }
+  ]
+}

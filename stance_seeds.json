@@ -1,0 +1,138 @@
+{
+  "_stance_axis": "pro/kontra terhadap Pemerintah (perspektif dashboard sisi pemerintah)",
+  "_score_convention": "-0.8 = menyebar/amplifikasi narasi kritis terhadap pemerintah (kontra); +0.8 = menyebar klarifikasi resmi/membelah narasi pemerintah (pro). Konvensi dokumen, bukan hasil pengukuran otomatis.",
+  "_coverage": "PARTIAL & sengaja: hanya akun yang disebut eksplisit dengan kecenderungan jelas di sumber. Isu penyadapan & serangan siber (pendalaman 14 Nov) naratif per klaster tanpa nama akun spesifik -> tidak ada seed darinya. Node tanpa seed tetap 'insufficient' dari recompute.",
+  "_usage": "basis='seed' (bukan 'manual') - manual khusus koreksi tangan user di UI. Jangan timpa jika akun sudah punya stance_basis manual.",
+  "seeds": [
+    {
+      "account_handle": "pundingin",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "Unggahan akun @pundingin pada 5 November 2026 menjadi salah satu pemicu awal dengan mengaitkan wacana pencalonan Dasco sebagai Wakil Presiden dengan dugaan pengalihan isu kasino Kamboja dan penyadapan ilegal.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "kandaabahlul",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "Akun @kandaabahlul, @FlickHansip, dan @GusDikaOfficial menjadi simpul amplifikasi utama.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "FlickHansip",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "Akun @kandaabahlul, @FlickHansip, dan @GusDikaOfficial menjadi simpul amplifikasi utama. ... @joy123111 dan @FlickHansip menunjukkan kecenderungan mengangkat isu politik dan kontroversi nasional melalui narasi provokatif, satire, serta kritik terhadap pemerintah.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "GusDikaOfficial",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "Akun @kandaabahlul, @FlickHansip, dan @GusDikaOfficial menjadi simpul amplifikasi utama.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "joy123111",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "@joy123111 dan @FlickHansip menunjukkan kecenderungan mengangkat isu politik dan kontroversi nasional melalui narasi provokatif, satire, serta kritik terhadap pemerintah.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "Bisniscom",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": 0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "@Bisniscom, @antaranews, @tribunnews, dan @Beritasatu menyebarluaskan klarifikasi resmi Dasco.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "antaranews",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": 0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "@Bisniscom, @antaranews, @tribunnews, dan @Beritasatu menyebarluaskan klarifikasi resmi Dasco.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "tribunnews",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": 0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "@Bisniscom, @antaranews, @tribunnews, dan @Beritasatu menyebarluaskan klarifikasi resmi Dasco.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "Beritasatu",
+      "platform": "twitter",
+      "issue": "Tuduhan judi online Sufmi Dasco",
+      "stance_score": 0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "@Bisniscom, @antaranews, @tribunnews, dan @Beritasatu menyebarluaskan klarifikasi resmi Dasco.",
+      "source_doc": "Laporan Pendalaman 'Tuduhan Isu Judi Online terhadap Sufmi Dasco', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "safenetvoice",
+      "platform": "twitter",
+      "issue": "Pemblokiran/moderasi konten Komdigi",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "Sejumlah akun dan organisasi, seperti @safenetvoice, @projectm_org, @heniunique, dan @kandaabahlul, menjadi simpul penting dalam penyebaran narasi tersebut (narasi menyudutkan Komdigi).",
+      "source_doc": "Laporan Khusus 'Isu yang Menyudutkan Komdigi', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "projectm_org",
+      "platform": "twitter",
+      "issue": "Pemblokiran/moderasi konten Komdigi",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "Sejumlah akun dan organisasi, seperti @safenetvoice, @projectm_org, @heniunique, dan @kandaabahlul, menjadi simpul penting dalam penyebaran narasi tersebut.",
+      "source_doc": "Laporan Khusus 'Isu yang Menyudutkan Komdigi', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "heniunique",
+      "platform": "twitter",
+      "issue": "Pemblokiran/moderasi konten Komdigi",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "Sejumlah akun dan organisasi, seperti @safenetvoice, @projectm_org, @heniunique, dan @kandaabahlul, menjadi simpul penting dalam penyebaran narasi tersebut.",
+      "source_doc": "Laporan Khusus 'Isu yang Menyudutkan Komdigi', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    },
+    {
+      "account_handle": "kandaabahlul",
+      "platform": "twitter",
+      "issue": "Pemblokiran/moderasi konten Komdigi",
+      "stance_score": -0.8,
+      "basis": "seed",
+      "stance_target": "Pemerintah",
+      "source_quote": "Sejumlah akun dan organisasi, seperti @safenetvoice, @projectm_org, @heniunique, dan @kandaabahlul, menjadi simpul penting dalam penyebaran narasi tersebut.",
+      "source_doc": "Laporan Khusus 'Isu yang Menyudutkan Komdigi', 19 Nov 2026 (dalam Laporan Mingguan Lamandau 14-20 Nov 2026, Bagian C)"
+    }
+  ]
+}

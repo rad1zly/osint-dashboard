@@ -1,0 +1,234 @@
+.terrain-page {
+  --terrain-line: #253650;
+  --terrain-text: #e6efff;
+  --terrain-dim: #98abc7;
+  --terrain-aqua: #5ce6d3;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 23px 24px 20px;
+  overflow: auto;
+  color: var(--terrain-text);
+  background: radial-gradient(ellipse at 19% 0, #192942 0, #0d1728 40%, #0a1220 80%);
+}
+
+.terrain-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.terrain-header h1 {
+  margin: 0;
+  font-size: clamp(23px, 2.3vw, 34px);
+  font-weight: 690;
+  letter-spacing: -.035em;
+  line-height: 1.12;
+}
+.terrain-header p { margin: 6px 0 0; color: var(--terrain-dim); font-size: 13px; }
+.terrain-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+.terrain-header-actions select, .terrain-header-actions button,
+.terrain-map-tools button, .terrain-profile-button, .terrain-alert button, .terrain-status button {
+  border: 1px solid var(--terrain-line);
+  border-radius: 7px;
+  background: #142239;
+  color: var(--terrain-text);
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 620;
+}
+.terrain-header-actions select {
+  width: min(270px, 45vw);
+  text-overflow: ellipsis;
+  color-scheme: dark;
+}
+.terrain-page button { cursor: pointer; }
+.terrain-page button:disabled { opacity: .5; cursor: default; }
+.terrain-page button:focus-visible, .terrain-page select:focus-visible { outline: 2px solid #8af7e7; outline-offset: 2px; }
+
+.terrain-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(282px, 310px);
+  gap: 14px;
+  flex: 1;
+  min-height: 490px;
+}
+.terrain-map {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 410px;
+  border: 1px solid var(--terrain-line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 52%, #142842 0, #0d1a2c 40%, #091321 75%);
+}
+.terrain-scene { flex: 1; min-height: 400px; position: relative; overflow: hidden; }
+.terrain-scene canvas { position: absolute; inset: 0; cursor: grab; }
+.terrain-scene canvas:active { cursor: grabbing; }
+.terrain-marker {
+  --zone-color: #5ce6d3;
+  position: absolute;
+  z-index: 1;
+  visibility: hidden;
+  transform: translate(-50%, -100%);
+  width: max-content;
+  max-width: min(162px, 26%);
+  padding: 7px 10px;
+  color: var(--terrain-text);
+  border: 1px solid color-mix(in srgb, var(--zone-color) 62%, transparent);
+  border-left: 3px solid var(--zone-color);
+  border-radius: 5px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--zone-color) 15%, #0b1629), #0a1526);
+  box-shadow: 0 5px 14px #030812a0;
+  text-align: left;
+}
+.terrain-marker::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 14px;
+  height: 1px;
+  transform: translateX(-50%);
+  background: var(--zone-color);
+  box-shadow: 0 0 7px var(--zone-color);
+}
+.terrain-marker[aria-pressed="true"], .terrain-marker:hover {
+  z-index: 2;
+  border-color: var(--zone-color);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--zone-color) 28%, #0b172a), #102038);
+  box-shadow: 0 0 19px color-mix(in srgb, var(--zone-color) 32%, transparent);
+}
+.terrain-scene[data-density="compact"] .terrain-marker,
+.terrain-scene[data-density="high"] .terrain-marker {
+  width: var(--marker-width);
+  max-width: 142px;
+  padding: 4px 5px;
+  text-overflow: ellipsis;
+}
+.terrain-scene[data-density="compact"] .terrain-marker > span,
+.terrain-scene[data-density="high"] .terrain-marker > span {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 9px;
+}
+.terrain-scene[data-density="compact"] .terrain-marker > small,
+.terrain-scene[data-density="high"] .terrain-marker > small { display: none; }
+.terrain-scene[data-density="compact"] .terrain-marker:is(:hover, :focus-visible, [aria-pressed="true"]),
+.terrain-scene[data-density="high"] .terrain-marker:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  width: max-content;
+  max-width: min(148px, 27%);
+}
+.terrain-scene[data-density="compact"] .terrain-marker:is(:hover, :focus-visible) > small,
+.terrain-scene[data-density="high"] .terrain-marker:is(:hover, :focus-visible) > small { display: block; }
+.terrain-marker > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 670;
+  line-height: 1.24;
+}
+.terrain-marker small {
+  display: block;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--zone-color) 70%, white);
+  font-size: 10px;
+  margin-top: 3px;
+}
+.terrain-tooltip {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -140%);
+  pointer-events: none;
+  padding: 5px 8px;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid #516984;
+  border-radius: 5px;
+  background: #101d33;
+  color: var(--terrain-text);
+  font-size: 11px;
+}
+.terrain-map-tools, .terrain-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--terrain-dim);
+  font-size: 11px;
+}
+.terrain-map-tools { position: absolute; bottom: 9px; left: 12px; right: 12px; pointer-events: none; }
+.terrain-map-tools > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.terrain-map-tools button { pointer-events: auto; padding: 5px 8px; }
+.terrain-legend { border-top: 1px solid var(--terrain-line); padding: 9px 12px; background: #0e192b; }
+.terrain-empty, .terrain-map-note { color: var(--terrain-dim); padding: 14px; font-size: 13px; }
+.terrain-flat { padding: 4px 14px 14px; }
+.terrain-flat .terrain-marker { position: relative; visibility: visible; transform: none; margin: 5px; max-width: 44%; }
+.terrain-flat .terrain-marker::after { display: none; }
+
+.terrain-detail {
+  border: 1px solid var(--terrain-line);
+  border-radius: 12px;
+  padding: 17px;
+  background: linear-gradient(155deg, #15233a, #0e192b 67%);
+  overflow: auto;
+}
+.terrain-panel-label { color: var(--terrain-aqua); font-size: 10px; text-transform: uppercase; letter-spacing: .11em; font-weight: 700; }
+.terrain-detail h2 { font-size: 20px; margin: 7px 0 13px; line-height: 1.22; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.terrain-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--terrain-line);
+  border-bottom: 1px solid var(--terrain-line);
+}
+.terrain-metrics strong { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.terrain-metrics span, .terrain-status { color: var(--terrain-dim); font-size: 11px; }
+.terrain-role { padding-top: 13px; }
+.terrain-role h3 { margin: 0 0 6px; color: var(--role-color); font-size: 12px; font-weight: 650; }
+.terrain-role p { color: var(--terrain-dim); margin: 3px 0; font-size: 11px; }
+.terrain-role button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 31px;
+  background: #16253b;
+  border: 1px solid var(--terrain-line);
+  border-radius: 6px;
+  color: var(--terrain-text);
+  padding: 6px 28px 6px 8px;
+  margin-bottom: 4px;
+  text-align: left;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.terrain-role button:hover, .terrain-profile-button:hover, .terrain-header-actions button:hover { border-color: var(--terrain-aqua); }
+.terrain-role button small { margin-top: 3px; color: var(--terrain-dim); font-size: 10px; }
+.terrain-role i { position: absolute; top: 7px; right: 8px; color: var(--role-color); font-style: normal; }
+.terrain-profile-button { margin-top: 13px; width: 100%; }
+.terrain-alert { color: #ffc4a4; font-size: 13px; }
+
+@media (max-width: 1100px) {
+  .terrain-page { padding: 16px; }
+  .terrain-layout { grid-template-columns: minmax(0, 1fr) 260px; }
+}
+@media (max-width: 820px) {
+  .terrain-layout { grid-template-columns: minmax(0, 1fr); flex: 0; }
+  .terrain-detail { overflow: visible; }
+}

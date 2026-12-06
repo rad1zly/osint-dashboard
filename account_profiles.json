@@ -1,0 +1,96 @@
+{
+  "_note": "Metadata + narasi profil akun dari kartu PROFIL AKTOR deck Pemetaan. Sifat: STATIC 'reported' (laporan manual), beda dari statistik live. Dossier menampilkan blok terpisah dengan sumber halaman deck.",
+  "_usage": "Importer baru account_profiles*.json; enrich GET /api/accounts/{id}/dossier -> blok 'profil terlaporkan'. Jangan campur dengan field live.",
+  "profiles": [
+    {
+      "account_handle": "MurtadhaOne1",
+      "platform": "twitter",
+      "followers": "60.069",
+      "bergabung": "Oktober 2019",
+      "domisili": "Jakarta / Yogya",
+      "jenis_akun": null,
+      "karakter_narasi_afiliasi_dampak": "INFORMASI AKUN TEMUAN UTAMA Nama: : ꦩꦸꦂꦠꦝ Username : @MurtadhaOne1 Platform : X / Twitter Bergabung : Oktober 2019 Followers : 60.069 Domisili : Jakarta / Yogya KARAKTER AKUN NARASI DAN AGENDA AFILISASI POLITIK POTENSI DAMPAK Akun X @MurtadhaOne1 aktif mengunggah mengunggah konten politik dan isu pemerintahan terkini dengan sudut pandang kritis terhadap pemerintahan saat ini (Prabowo) maupun tokoh terkait (termasuk Jokowi). Gaya konten cenderung provokatif, sering menggunakan framing “kubu Jokowi”, “Mulyono”, serta menyoroti dugaan ketidakadilan, prioritas anggaran, dan penanganan isu publik. Akun secara konsisten mengamplifikasi narasi kritis terhadap pemerintah dan institusi negara, terutama terkait isu demokrasi, penegakan hukum, respons bencana (contoh: gempa NTT), program MBG, serta aksi massa/mahasiswa. Konten sering disertai video/visual yang dirancang untuk memicu reaksi emosional dan soliditas publik di ruang digital. Hingga saat ini belum ditemukan indikasi afiliasi formal dengan kelompok atau kepentingan politik tertentu yang terstruktur. Namun akun tersebut terindikasi mendukung Joko Widodo di masa Pemilu 2019 serta Ganjar Pranowo pada saat kampanye Pemilu 2024. Berdasa",
+      "source": "Deck Pemetaan hal.30 (PROFIL AKTOR @MurtadhaOne1) — laporan manual tim, sifatnya 'reported'"
+    },
+    {
+      "account_handle": "bemuiofficial",
+      "platform": "twitter",
+      "followers": "2.982",
+      "bergabung": "6 September 2024",
+      "domisili": "Depok, Indonesia",
+      "jenis_akun": "Organisasi Mahasiswa",
+      "karakter_narasi_afiliasi_dampak": "INFORMASI AKUN TEMUAN UTAMA Nama: : BEM UI Username : @bemuiofficial Platform : X, Instagram, Threads Bergabung : 6 September 2024 Followers : 2.982 Domisili : Depok, Indonesia Jenis Akun : Organisasi Mahasiswa KARAKTER AKUN Akun merupakan kanal lembaga mahasiswa, bukan akun personal. Pada akun ini, terdapat dua fungsi yang dijalankan, yaitu untuk layanan kampus dan mesin aksi. Layanan kampus berarti menjadi pusat informasi “starter pack” mahasiswa baru, UKM, asrama, kunjungan BEM lain, dan konten internal UI. Adapun fungsi mesin aksi dimana akun ini menyebarkan seruan demo, update kondisi lapangan, kajian kebijakan, hingga infografis kritik pemerintah. NARASI DAN AGENDA AFILISASI POLITIK POTENSI DAMPAK Narasi utama mengarah ke kritis keras ke pemerintahan Prabowo- Gibran dengan dibungkus dengan bahasa gerakan mahasiswa. Beberapa isu yang diangkat pada akun ini di antaranya, janji pecah, aksi massa, dekumentasi bentrok, ekonomi politik, MBG, dan integritas kampus. Sedangkan agenda yang sering dibahas adalah pemerintah tidak menepati janji, program unggulan yang merugikan masyarakat/lingkungan, dan ruang aksi yang dipersempit oleh aparat. Hingga saat ini belum ditemukan indikasi ada",
+      "source": "Deck Pemetaan hal.31 (PROFIL AKTOR @bemuiofficial) — laporan manual tim, sifatnya 'reported'"
+    },
+    {
+      "account_handle": "FraksiRakyatID",
+      "platform": "twitter",
+      "followers": "99.921",
+      "bergabung": "Maret 2020",
+      "domisili": "Jakarta Selatan",
+      "jenis_akun": "Koalisi Sipil",
+      "karakter_narasi_afiliasi_dampak": "INFORMASI AKUN TEMUAN UTAMA Nama: : Fraksi Rakyat Indonesia Username : @FraksiRakyatID Platform : X Bergabung : Maret 2020 Followers : 99.921 Domisili : Jakarta Selatan Jenis Akun : Koalisi Sipil KARAKTER AKUN Akun Fraksi Rakyat Indonesia menampilkan karakter sebagai kanal advokasi politik berbasis media sosial dengan orientasi kritik terhadap kebijakan pemerintah dan isu sosial-ekonomi. Penamaan “Fraksi” mengesankan positioning sebagai representasi suara rakyat atau oposisi alternatif di luar struktur legislatif formal. NARASI DAN AGENDA AFILISASI POLITIK POTENSI DAMPAK Unggahan Fraksi Rakyat Indonesia cenderung mengkritisi kebijakan pemerintah terkait ketimpangan ekonomi dan kesejahteraan, dengan framing “rakyat” sebagai pihak yang dirugikan dan “penguasa” sebagai aktor dominan. Narasi tegas dan persuasif digunakan untuk membangun kesadaran politik, memobilisasi opini, serta berpotensi memperkuat ketidakpercayaan terhadap pemerintah. Hingga saat ini, belum ditemukan indikasi keanggotaan formal partai, kursi DPR, atau jabatan struktural parpol pada akun @FraksiRakyatID. Sejak 2020, akun ini secara terbuka memosisikan diri sebagai koalisi masyarakat sipil, dengan keterlibatan bersa",
+      "source": "Deck Pemetaan hal.32 (PROFIL AKTOR @FraksiRakyatID) — laporan manual tim, sifatnya 'reported'"
+    },
+    {
+      "account_handle": "GreenpeaceID",
+      "platform": "twitter",
+      "followers": "903.000",
+      "bergabung": "Mei 2009",
+      "domisili": "Amsterdam",
+      "jenis_akun": "Non-Government",
+      "karakter_narasi_afiliasi_dampak": "INFORMASI AKUN TEMUAN UTAMA KARAKTER AKUN NARASI DAN AGENDA AFILISASI POLITIK POTENSI DAMPAK Akun @GreenpeaceID merupakan kanal resmi Greenpeace Indonesia yang berfokus pada advokasi dan kampanye lingkungan. Kontennya mencakup isu krisis iklim, kehutanan, energi, pertambangan, polusi udara, sampah plastik, dan perlindungan masyarakat terdampak kerusakan lingkungan. Penyampaian dilakukan melalui infografik, video, utas edukatif, dokumentasi aksi, hingga tautan riset dan siaran pers, dengan gaya komunikasi yang advokatif dan berorientasi pada aksi publik. Narasi utama diarahkan pada perlindungan lingkungan dan tuntutan akuntabilitas pemerintah maupun korporasi. Hingga September 2026, isu yang menonjol antara lain karhutla dan kabut asap, perlindungan gambut, pertambangan nikel di Raja Ampat, keterbukaan data emisi PLTU, transisi energi terbarukan, serta pengurangan plastik sekali pakai. Dalam isu kebijakan lingkungan, Greenpeace juga menyampaikan kritik langsung terhadap pemerintahan Prabowo, khususnya terkait penanganan karhutla, sembari mendorong perubahan kebijakan dan solusi lingkungan. Greenpeace adalah organisasi lingkungan internasional independen yang berpusat di Amsterdam da",
+      "source": "Deck Pemetaan hal.33 (PROFIL AKTOR @GreenpeaceID) — laporan manual tim, sifatnya 'reported'"
+    },
+    {
+      "account_handle": "pmiiofficial",
+      "platform": "twitter",
+      "followers": "117.000",
+      "bergabung": "October 2017",
+      "domisili": "Jakarta",
+      "jenis_akun": "Organisasi Mahasiswa",
+      "karakter_narasi_afiliasi_dampak": "\n11  ·  PROFIL AKTOR @pmiiofficial (Pergerakan Mahasiswa Islam Indonesia)\n@pmiiofficial\n11 / 15\nINFORMASI \nTEMUAN UTAMA\nKARAKTER AKUN\n NARASI DAN AGENDA\nAFILISASI POLITIK\n POTENSI DAMPAK\nAkun institusi Pengurus Besar Pergerakan Mahasiswa Islam\nIndonesia (PB PMII), dengan Instagram sebagai kanal utama dan\nX serta platform lain sebagai saluran pendukung. Unggahan\ndidominasi sikap resmi organisasi, kaderisasi, dan dokumentasi\nkegiatan nasional dengan gaya komunikasi formal-organisasi.\nAgenda yang diangkat mencakup evaluasi Kabinet Merah Putih, MBG,\nKoperasi Desa Merah Putih, Badan Gizi Nasional, kesejahteraan guru,\nPasal 33 UUD 1945, serta sejumlah RUU yang berkaitan dengan ruang\nsipil. Pada Juni 2026, PB PMII menggelar aksi serentak di ratusan titik\ndengan lima tuntutan ke DPR, sebagai bentuk kontrol sosial terhadap\nkebijakan pemerintah.\nTidak ditemukan indikasi keanggotaan formal partai politik pada\nakun ini. PMII secara kelembagaan menyatakan independen\nsejak Deklarasi Murnajati 1972, namun memiliki akar historis dan\nkultural dengan NU. Pada periode 2024–2027, posisi Mabinas\ndikukuhkan Abdul Muhaimin Iskandar, Ketua Umum PKB,\nsehingga kedekatan yang terbaca berada pada jejaring NU–",
+      "source": "Deck Pemetaan hal.34 (PROFIL AKTOR @pmiiofficial) — laporan manual tim, sifatnya 'reported'"
+    },
+    {
+      "account_handle": "Opposite6888",
+      "platform": "twitter",
+      "followers": "30.738",
+      "bergabung": "30 November 2011",
+      "domisili": "Jakarta, Indonesia",
+      "jenis_akun": "Akun Anonim",
+      "karakter_narasi_afiliasi_dampak": "INFORMASI AKUN TEMUAN UTAMA Nama: : Opposite6888 🇮🇩 Username : @Opposite6888 Platform : X Bergabung : 30 November 2011 Followers : 30.738 Domisili : Jakarta, Indonesia Jenis Akun : Akun Anonim KARAKTER AKUN Akun ini memposisikan diri sebagai komentator politik-ekonomi oposisi, bukan akun berita netral. Kritik yang dilontarkan menggunakan gaya sarkastik, utas panjang, dan visual berupa foto, video, atau tangkapan layar. Fokus isu pada akun ini mencakup APBN, BUMN, pajak, proyek pemerintah (MBG, KDMP, Danantara, PSN), oligarki, artis pendukung 02, dan dugaan korupsi. NARASI DAN AGENDA AFILISASI POLITIK POTENSI DAMPAK 01 A N A L I S I S A K U N M E D I A S O S I A L M O N I T O R I N G I S U S T R A T E G I S 03 02 04 Narasi utama mendelegitmasi pemerintahan Jokowi lalu berlanjut ke pemerintahan Prabowo dengan kerangka negara dikuasai kroni, keuntungan SDA/BUMN yang tidak sampai ke rakyat, dan program populis yang diapakai untuk menguras anggaran. Hingga saat ini belum ditemukan indikasi keanggotaan formal partai atau jabatan struktural. Namun, terdapat keterangan yang secara eksplisit menyatakan bahwa akun ini pendukung pasangan Ganjar - Mahfud pada Pemilu 2024. Akun ini juga menyata",
+      "source": "Deck Pemetaan hal.35 (PROFIL AKTOR @Opposite6888) — laporan manual tim, sifatnya 'reported'"
+    },
+    {
+      "account_handle": "indepenSumatera",
+      "platform": "twitter",
+      "followers": "64.130",
+      "bergabung": "11 Januari 2024",
+      "domisili": "Medan, Sumatera",
+      "jenis_akun": "Akun Anonim",
+      "karakter_narasi_afiliasi_dampak": "INFORMASI AKUN TEMUAN UTAMA Nama: : Sumatera Adil & Federal Username : @indepenSumatera Platform : X / Twitter Bergabung : 11 Januari 2024 Followers : 64.130 Domisili : Medan, Sumatera Utara Jenis Akun : Akun Anonim KARAKTER AKUN Akun bukan hanya seorang kritikus, melainnkan sebagai aktor penggerak narasi regionalisme. Unggahan ditulis dengan gaya cepat, emosional, dan memanfaatkan momentum isu riil sehingga dapat memicu ledakan reaksi warganet. Semua isu yang dibawakan ditarik menjadi satu arah yang sama, yaitu ketimpangan daerah pusat dengan daerah lainnya. Hal ini menunjukkan pola gerakan yang berbasis identitas wilayah. NARASI DAN AGENDA AFILISASI POLITIK POTENSI DAMPAK Narasi utama yang dibangun berpusat pada anggapan bahwa model negara kesatuan saat ini menghasilkan ketimpangan struktural antara pusat (Jawa) dibandingkan daerah penghasil sumber daya. Isu yang dibawakan seperti distribusi energi, pengelolaan SDA, dan respons terhadap bencana. Dalam jangka panjang, narasi seperti diarahkan untuk mendorong gagasan perubahan bentuk negara menuju federalisme dengan penyisipan wacana yang lebih ekstrem. Hingga saat ini belum ditemukan keterkaitan langsung dengan partai politik atau",
+      "source": "Deck Pemetaan hal.36 (PROFIL AKTOR @indepenSumatera) — laporan manual tim, sifatnya 'reported'"
+    },
+    {
+      "account_handle": "sanakbro0",
+      "platform": "twitter",
+      "followers": "73.400",
+      "bergabung": "Maret 2020",
+      "domisili": null,
+      "jenis_akun": "Akun Anonim",
+      "karakter_narasi_afiliasi_dampak": "INFORMASI AKUN TEMUAN UTAMA Nama: : SANAKBRO 🔥 Username : @sanakbro0 Platform : Tiktok Bergabung : Maret 2020 Followers : 73.400 Jenis Akun : Akun Anonim KARAKTER AKUN Akun @sanakbro0 tampak mengangkat konten bertema isu sosial, keamanan, konflik antaraktor, serta peristiwa viral yang berpotensi menarik perhatian publik. Penyampaian cenderung memanfaatkan video pendek dan narasi langsung untuk menonjolkan sisi konflik atau kontroversi dari suatu peristiwa. Namun, karena keterbatasan unggahan X yang dapat diakses melalui indeks publik, karakterisasi ini sebaiknya dibaca sebagai pemetaan awal, bukan profil menyeluruh akun. NARASI DAN AGENDA AFILISASI POLITIK POTENSI DAMPAK Konten yang berhasil ditelusuri menunjukkan kecenderungan mengangkat peristiwa aktual yang mengandung ketegangan antara masyarakat, organisasi, dan institusi negara. Salah satu contoh adalah penyebaran video yang dinarasikan sebagai bentrokan antara GRIB Jaya dan anggota TNI di Blora. Pemberitaan mengenai unggahan tersebut mencatat bahwa narasi “bentrok” belum terkonfirmasi dan konteks peristiwanya masih memerlukan klarifikasi dari pihak terkait. Hingga penelusuran ini dilakukan, belum ditemukan bukti publik yang m",
+      "source": "Deck Pemetaan hal.37 (PROFIL AKTOR @sanakbro0) — laporan manual tim, sifatnya 'reported'"
+    },
+    {
+      "account_handle": "LambeSahamjja",
+      "platform": "twitter",
+      "followers": "84.500",
+      "bergabung": "Maret 2024",
+      "domisili": null,
+      "jenis_akun": "Akun Anonim",
+      "karakter_narasi_afiliasi_dampak": "INFORMASI AKUN TEMUAN UTAMA Nama: : - Username : @LambeSahamjja Platform : X / Twitter Bergabung : Maret 2024 Followers : 84.500 Jenis Akun : Akun Anonim KARAKTER AKUN NARASI DAN AGENDA AFILISASI POLITIK POTENSI DAMPAK Akun @LambeSahamjja memposisikan diri sebagai akun informasi dan komentar pasar modal, dengan bio “Gosip Pasar Modal setiap hari tapi isinya daging”. Namun, aktivitas terbaru menunjukkan perluasan fokus ke isu politik-ekonomi, kebijakan publik, tata kelola pemerintahan, dan isu sosial yang sedang viral. Akun menggunakan gaya bahasa informal, ringkas, dan mudah dibagikan, dengan format berupa rangkuman poin, potongan video, tangkapan layar, serta kutipan pernyataan tokoh. Narasi yang muncul dalam periode terbaru banyak menyoroti kebijakan pemerintahan Prabowo, khususnya Makan Bergizi Gratis (MBG) dan Koperasi Desa Merah Putih, serta isu perpajakan, penegakan hukum, penggunaan anggaran, dan tata kelola pemerintahan. Tone unggahan cukup sering kritis atau skeptis, misalnya mengangkat kasus keracunan MBG, persoalan pengelolaan Kopdes, maupun kritik terhadap kebijakan fiskal. Namun akun juga mengamplifikasi pandangan yang mendukung keberlanjutan MBG atau pemenuhan janji k",
+      "source": "Deck Pemetaan hal.38 (PROFIL AKTOR @LambeSahamjja) — laporan manual tim, sifatnya 'reported'"
+    }
+  ]
+}
