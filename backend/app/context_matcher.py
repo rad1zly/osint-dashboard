@@ -140,6 +140,7 @@ _INSTITUTIONAL_HEADLINE = re.compile(
     r"[^.!?]{0,60}(?::|\b(?:tinjau|minta|sebut|ungkap|jelaskan|dorong|hadiri)\b)", re.I,
 )
 _NAMED_QUOTE = re.compile(r"(?i:\bkata\s+)[A-Z][a-z]+\s+[A-Z][a-z]+\b")
+_RELATIVE_SUBJECT = re.compile(r"\byang(?:\s+(?:dulu|pernah|sudah|telah|masih|sebelumnya))*\s*$", re.I)
 _AUTHOR_VOICE_RE = re.compile(
     r"\b(?:saya|aku|kami|gue|gua|gw|awak(?!\s+(?:kapal|pesawat|bus|kereta|kabin|media)\b))\b", re.I,
 )
@@ -303,7 +304,8 @@ def target_stance_evidence(text: str, targets: dict[str, list[str]]) -> dict[str
             direct_cues = [match for match, _, direct in cues if direct]
             for cue, direction, direct in sorted(cues, key=lambda item: item[0].start()):
                 prefix = clause[:cue.start()]
-                if direct and re.match(r"\s+(?:itu|tersebut)\b", clause[cue.end():], re.I):
+                if direct and (_RELATIVE_SUBJECT.search(prefix)
+                               or re.match(r"\s+(?:itu|tersebut)\b", clause[cue.end():], re.I)):
                     continue
                 if _NEGATED_CUE_RE.search(prefix) or _HYPOTHETICAL_PREFIX.search(prefix):
                     continue
