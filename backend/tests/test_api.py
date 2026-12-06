@@ -1048,3 +1048,30 @@ def test_history_topics_match_context_and_refresh(client):
         s.flush()
         refresh_history_topics(s)
         assert post.issue_id is None and post.history_topic is None
+
+
+def test_history_topics_discovers_independent_recurrence(client):
+    from app.history_topics import refresh_history_topics
+
+    with get_session() as s:
+        accounts = [Account(id=f"topic-discovery-{i}|twitter", platform="twitter") for i in range(4)]
+        s.add_all(accounts)
+        s.flush()
+        posts = [
+            Post(id=f"topic-discovery-{i}", account_id=account.id, post_type="tweet",
+                 content_text=f"Tarif irigasi. {context}.")
+            for i, (account, context) in enumerate(zip(accounts, [
+                "Petani meminta perhitungan biaya", "Koperasi menyiapkan anggaran desa",
+                "Saluran rusak akibat longsor", "Pungutan perlu dibahas di rapat",
+            ]))
+        ]
+        copied = Post(id="topic-discovery-repost", account_id=accounts[0].id, post_type="retweet",
+                      content_text="Tarif irigasi. Petani meminta perhitungan biaya.")
+        s.add_all([*posts, copied])
+        s.flush()
+        refresh_history_topics(s)
+        issue = s.query(Issue).filter_by(name="[Riwayat] Tarif irigasi").one()
+        assert all(post.issue_id == issue.id for post in posts)
+        refresh_history_topics(s)
+        assert s.query(Issue).filter_by(name=issue.name).count() == 1
+        assert all(post.issue_id == issue.id for post in posts)

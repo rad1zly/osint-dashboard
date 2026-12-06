@@ -200,7 +200,7 @@ export default function AccountsDirectory({
       })
       .catch((e) => { if (!cancelled) setError(String(e)); });
     return () => { cancelled = true; };
-  }, [dataSource]);
+  }, [dataSource, reloadTick]);
 
   const isGlobalIssue = issue === '__all__';
   const selectedTopic = topics.find((topic) => topic.name === issue);
@@ -569,7 +569,7 @@ export default function AccountsDirectory({
       if (d.error) throw new Error(d.error);
       setActionMsg({
         ok: true,
-        msg: `${d.assigned ?? 0} hasil klasifikasi tersimpan. Afiliasi politik memerlukan minimal tiga unggahan atau balasan berbeda yang mendukung pihak yang sama, dengan bukti dari setidaknya dua isu terpantau.`,
+        msg: `${d.history_topics?.discovered ?? 0} isu riwayat ditemukan. ${d.history_topics?.linked ?? 0} unggahan riwayat terhubung. Afiliasi politik memerlukan minimal tiga unggahan atau balasan berbeda yang mendukung pihak yang sama, dengan bukti dari setidaknya dua isu terpantau.`,
       });
       setReloadTick((t) => t + 1);
       if (onDataMutated) onDataMutated();
