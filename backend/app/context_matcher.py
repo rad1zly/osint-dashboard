@@ -127,7 +127,7 @@ _RESHARE_OR_NEWS_PREFIX = re.compile(
 )
 _REPORTED_HEADLINE = re.compile(
     r"^\s*(?:warga|narasumber|istana|juru bicara|jubir|polri|relawan|tim relawan|"
-    r"ketua relawan|pengamat|menteri|peserta)\s*:\s*", re.I,
+    r"ketua relawan|pengamat|menteri|peserta|prabowo|gibran|jokowi|anies|ganjar|dasco)\s*:\s*", re.I,
 )
 _ARTICLE_BYLINE = re.compile(r"^\s*(?:Oleh|Penulis)\s*:?\s+[A-Z][\w.'-]+(?:[ \t]+[A-Z][\w.'-]+){1,5}[ \t]*$", re.M)
 _ATTRIBUTED_SPEECH = re.compile(
@@ -164,7 +164,7 @@ _POSITIVE_EVALUATIONS = {"tepat", "berhasil", "terbaik"}
 _OPINION_PERMISSION = re.compile(r"\s+(?:itu\s+)?(?:boleh|diperbolehkan|dibolehkan)\b", re.I)
 _PRAISE_ADDRESS = re.compile(
     r"\b(?:brav[o]+|mantap+|salut|respek|(?:salam|lanjut)\s+(?:dua|2)\s+periode|maju\s+terus|"
-    r"lanjutkan|terima\s+kasih|menyala|gaspol)\b", re.I,
+    r"lanjutkan|terima\s+kasih|menyala|gaspol|sukses\s+selalu)\b", re.I,
 )
 _ADDRESS_FILLER = re.compile(
     r"[\s,:]*(?:(?:untuk|kepada|buat|bapak|ibu|pak|bu|mas|mbak|presiden|wapres|"
@@ -199,12 +199,14 @@ def _authored_body(text: str) -> str:
 
 def _starts_opinion(clause: str, cue_start: int) -> bool:
     prefix = re.sub(r"^\W+|\W+$", "", LEADING_MENTION_RE.sub("", clause[:cue_start]))
-    return prefix.casefold() in ("", "justru", "sangat")
+    return prefix.casefold() in (
+        "", "justru", "sangat", "tetap", "terus", "selalu", "siap", "wajib", "mari", "ayo", "yuk", "full",
+    )
 
 
 def has_author_voice(text: str) -> bool:
     body = _authored_body(text)
-    if _RESHARE_OR_NEWS_PREFIX.search(body) or _ARTICLE_BYLINE.search(body):
+    if _RESHARE_OR_NEWS_PREFIX.search(body) or _ARTICLE_BYLINE.search(body) or _REPORTED_HEADLINE.match(body):
         return False
     if _AUTHOR_VOICE_RE.search(body):
         return True

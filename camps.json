@@ -6,7 +6,10 @@
       "label": "Indikasi pengikut Prabowo Subianto",
       "type": "patron",
       "anchors": [],
-      "seed_accounts": [],
+      "seed_accounts": [
+        "prawiroindonesiagmp_08|tiktok",
+        "banggaindonesia08|tiktok"
+      ],
       "content_keywords": [
         "Prabowo",
         "Prabowo Subianto",
@@ -148,7 +151,12 @@
       "label": "Indikasi terafiliasi dengan partai Gerindra",
       "type": "party",
       "anchors": [],
-      "seed_accounts": [],
+      "seed_accounts": [
+        "cyasidiq18|tiktok",
+        "marioxr_12|tiktok",
+        "oborrakyatreborn|tiktok",
+        "paksyarif11|tiktok"
+      ],
       "content_keywords": [
         "Gerindra",
         "Partai Gerindra",

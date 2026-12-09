@@ -31,6 +31,8 @@ node_modules/
 *.bak
 /backend/avatar_cache/
 /pemetaan_aktor_*.md
+/kajian_*.md
+/kajian_*.docx
 
 # macOS metadata
 .DS_Store

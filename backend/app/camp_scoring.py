@@ -19,7 +19,7 @@ def discard_unverified_computed_assignments(session) -> None:
     for assignment in assignments.yield_per(500):
         if not any(
             isinstance(item, dict) and item.get("method") == "local_tfidf_rag"
-            and item.get("supporting_issues", 0) >= 2
+            and (item.get("supporting_issues", 0) >= 2 or item.get("distinct_days", 0) >= 3)
             for item in assignment.evidence or ()
         ):
             session.delete(assignment)

@@ -342,15 +342,12 @@ def run_rag_classification(
                         continue
                     seen_support[cid].add(signature)
                     sim, terms = evidence[cid]
-                    scoped_id = issue_id
-                    if topic_match and not set(topic_match["terms"]).intersection(evidence_fingerprint(quote).split()):
-                        scoped_id = None
                     sup_posts[cid].append({
                         "text": quote[:240] + ("…" if len(quote) > 240 else ""),
                         "url": url,
                         "date": created_at.isoformat() if created_at else None,
-                        "issue_id": scoped_id,
-                        "topic_terms": topic_match["terms"] if topic_match and scoped_id else [],
+                        "issue_id": issue_id,
+                        "topic_terms": topic_match["terms"] if topic_match and issue_id is not None else [],
                         "sim": sim,
                     })
                     if created_at:
@@ -376,7 +373,8 @@ def run_rag_classification(
         for cid, posts in sup_posts.items():
             support = len(posts)
             issue_count = len({post["issue_id"] for post in posts if post["issue_id"] is not None})
-            if support < min_support_posts or issue_count < 2:
+            n_days = len(sup_days[cid])
+            if support < min_support_posts or (issue_count < 2 and n_days < 3):
                 continue
             attack = att_posts.get(cid, 0)
             mixed = mixed_posts.get(cid, 0)
